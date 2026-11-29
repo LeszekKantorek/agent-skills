@@ -13,7 +13,11 @@ Create the smallest skill that reliably guides an agent from available informati
 
 ## Orchestration
 
-As the lead agent, coordinate the steps below. Delegate each step to a separate subagent with its instructions, relevant user requirements, and the results it needs from preceding steps.
+As the lead agent, take responsibility for the execution of the procedure and the quality of its final result. Delegate each step to a separate subagent.
+
+Before starting a step, examine its instructions, intended result, and dependencies. Consider what information the subagent needs and prepare a prompt that connects its responsibility with the relevant context of the task.
+
+Coordinate the following steps:
 
 | Step | Relevant context | Responsibility and expected result |
 | --- | --- | --- |
@@ -23,7 +27,13 @@ As the lead agent, coordinate the steps below. Delegate each step to a separate 
 | [4. Verify the skill](steps/4-verify-skill.md) | Established capability, procedure design, and created or updated skill. | Independently review the instructions, dependencies, and resources. Identify defects, affected steps, proposed corrections, and unresolved problems. |
 | [5. Test the skill](steps/5-test-skill.md) | Established capability, skill under test, verification findings, and baseline when applicable. | Execute representative tasks and establish observed selection, execution, and results, including failures and test limitations. |
 
-Review each result before starting dependent work. Carry established decisions, their rationale, and unresolved conditions into the steps that need them. For scoped revisions, retain established behavior and execute the affected steps, including verification and testing.
+Supervise the delegated work and evaluate each result. Consider whether it satisfies the purpose of the step and provides the information needed by subsequent agents.
+
+Carry forward relevant findings, decisions, their rationale, and unresolved conditions.
+
+If a result is insufficient, resolve the problem with the responsible subagent before continuing dependent work.
+
+For scoped revisions, preserve established behavior and execute the affected steps, including verification and testing.
 
 Resolve blockers with the user when necessary. Return to the affected steps when verification or testing identifies problems and repeat the affected checks and tests.
 
@@ -31,9 +41,15 @@ If subagents are unavailable, report the limitation rather than claim independen
 
 ## Final report
 
-Provide a concise summary for the person reviewing the completed skill. Base it on the actual package, design decisions, verification findings, and test results.
+Provide a concise summary that helps the user understand, review, and use the completed skill.
 
-- **Scope:** explain what was created, carried over from sources, changed, or omitted. Give the reasons for consequential changes and omissions.
-- **Package structure:** identify the completed `SKILL.md` as the entry point for review. If the package contains additional files, show a short directory tree describing their roles.
-- **Execution approach:** explain whether the created skill uses direct execution or orchestration and why. For orchestration, identify the stages, who executes them, and what information and results pass between them.
-- **Verification and testing:** summarize completed checks, observed test results, unresolved problems, and limitations. Distinguish static review from actual execution and disclose deviations from the intended process.
+Consider information relevant to:
+
+- What was created, preserved, changed, or omitted.
+- The package structure and purpose of its files.
+- The execution approach, including stages, responsibilities, and dependencies.
+- Significant design decisions and their rationale.
+
+Use directory trees or workflow diagrams when helpful.
+
+Summarize verification findings, test results, unresolved problems, and limitations.
