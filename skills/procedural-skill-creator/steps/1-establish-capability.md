@@ -45,3 +45,5 @@ Distinguish what each source contributes:
 Account for other relevant contributions. Resolve conflicting guidance against its authority, scope, applicability, and supporting evidence. For a scoped revision, preserve established behavior outside the requested change.
 
 Provide the established capability, selection boundaries, relevant sources, constraints, and unresolved requirements to the lead agent. Identify missing information that prevents a correct decision.
+
+Capture established requirements, findings, decisions, and unresolved questions in working files for subsequent steps.

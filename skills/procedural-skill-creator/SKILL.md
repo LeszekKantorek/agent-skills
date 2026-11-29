@@ -17,6 +17,12 @@ As the lead agent, take responsibility for the execution of the procedure and th
 
 Before starting a step, examine its instructions, intended result, and dependencies. Consider what information the subagent needs and prepare a prompt that connects its responsibility with the relevant context of the task.
 
+Exchange information between delegated steps through working files rather than conversation context.
+
+Keep temporary working files outside the skill package.
+
+When delegating a step, identify the relevant working files and ensure its findings are available to subsequent agents.
+
 Coordinate the following steps:
 
 | Step | Relevant context | Responsibility and expected result |

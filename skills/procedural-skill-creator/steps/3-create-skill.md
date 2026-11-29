@@ -6,6 +6,8 @@ Create a skill that expresses the established capability and designed procedure.
 
 ## Procedure
 
+Use the accumulated working files to create or update the skill.
+
 ### Use the working example
 
 Use [working-example.md](../references/working-example.md) to explore ways of expressing instructions and organizing delegated procedures. Its numbered topics are independent examples, not phases of authoring or a prescribed skill template.
@@ -81,3 +83,5 @@ skill-name/
 Link supporting resources from the instructions that need them. Identify when to consult a resource rather than require unrelated reading.
 
 Save the skill and its required resources in the requested location. Provide the created or updated skill to the lead agent for verification, together with its actual file structure and significant additions, material carried over, changes, and omissions. Explain consequential deviations from the sources or design.
+
+Record significant implementation decisions and deviations in the working files.

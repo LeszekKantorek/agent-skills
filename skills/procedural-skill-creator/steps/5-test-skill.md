@@ -8,7 +8,7 @@ Establish through actual execution whether the skill produces the intended resul
 
 ### 1. Design test cases
 
-Derive realistic requests and expected behavior from the established capability.
+Use the accumulated working files to establish test cases and expected results. Derive realistic requests and expected behavior from the established capability.
 
 - **Selection:** include matching requests and near-misses that should not select the skill.
 - **Execution:** include representative tasks, consequential exceptions, and missing information.
@@ -75,3 +75,5 @@ Distinguish observed differences from possible causes. Investigate other explana
 Determine whether a failure is an isolated case or reveals a broader class of problems. Identify the affected instructions and related cases that could verify a generalized correction.
 
 Report observed results, meaningful baseline differences, failures, likely causes, and proposed corrections to the lead agent. Identify tests that could not be performed and the limitations of the environment. Do not substitute inspection for execution.
+
+Capture observed behavior, test results, and proposed improvements in the working files.

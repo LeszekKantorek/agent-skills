@@ -6,7 +6,7 @@ Independently establish whether the skill's instructions and resources are consi
 
 ## Procedure
 
-Review the skill against the established capability and procedure.
+Review the created skill against the requirements and design established in the working files.
 
 ### Red flags and diagnosis
 
@@ -45,3 +45,5 @@ Confirm:
 - [ ] For orchestrated skills, responsibilities, execution conditions, dependencies, and expected results are sufficient to coordinate the steps.
 
 Report completed checks, supported findings, affected steps, proposed corrections, and unresolved problems to the lead agent. Identify any questions that require actual execution to resolve.
+
+Capture verification findings and proposed corrections in the working files.

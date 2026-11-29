@@ -6,6 +6,8 @@ Design the actions and decisions needed to achieve the established capability.
 
 ## Procedure
 
+Use the working files from preceding steps to establish the procedure.
+
 Work backward from the intended outcome to identify the results needed to achieve it. Define each action by the result it must establish, rather than the activity it performs.
 
 ### Examine proposed steps
@@ -57,3 +59,5 @@ Keep uncertainty visible until it can be resolved or reported. Distinguish the o
 **Orchestrated execution.** Delegate steps when distinct responsibilities, context requirements, or independent assessment justify separate agents. Establish each step's contribution to subsequent work. Consider whether delegation reduces context complexity enough to justify coordination and whether the execution environment supports it.
 
 Define the checks needed to establish completion. Provide the procedure design, the rationale for the chosen execution approach, and unresolved design choices to the lead agent.
+
+Extend or refine their content with design decisions, dependencies, and rationale.
