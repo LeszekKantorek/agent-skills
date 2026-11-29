@@ -80,4 +80,4 @@ skill-name/
 
 Link supporting resources from the instructions that need them. Identify when to consult a resource rather than require unrelated reading.
 
-Save the skill and its required resources in the requested location. Provide the created or updated skill to the lead agent for verification.
+Save the skill and its required resources in the requested location. Provide the created or updated skill to the lead agent for verification, together with its actual file structure and significant additions, material carried over, changes, and omissions. Explain consequential deviations from the sources or design.

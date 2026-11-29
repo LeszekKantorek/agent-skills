@@ -56,4 +56,4 @@ Keep uncertainty visible until it can be resolved or reported. Distinguish the o
 
 **Orchestrated execution.** Delegate steps when distinct responsibilities, context requirements, or independent assessment justify separate agents. Establish each step's contribution to subsequent work. Consider whether delegation reduces context complexity enough to justify coordination and whether the execution environment supports it.
 
-Define the checks needed to establish completion. Provide the procedure design and unresolved design choices to the lead agent.
+Define the checks needed to establish completion. Provide the procedure design, the rationale for the chosen execution approach, and unresolved design choices to the lead agent.
