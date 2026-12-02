@@ -1,11 +1,16 @@
 {
   "name": "agent-skills",
+  "version": "2.0.2",
+  "lastUpdated": "2026-12-02",
   "interface": {
     "displayName": "Agent Skills"
   },
   "plugins": [
     {
       "name": "agent-skills",
+      "version": "2.0.2",
+      "lastUpdated": "2026-12-02",
+      "description": "Create concise, reusable agent skills as executable procedures.",
       "source": {
         "source": "local",
         "path": "./"
