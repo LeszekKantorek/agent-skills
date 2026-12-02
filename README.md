@@ -18,7 +18,7 @@ On older Claude Code versions:
 
 ```text
 /plugin marketplace add LeszekKantorek/agent-skills
-/plugin install agent-skills@agent-skills
+/plugin install agent-skills@kantorek-agent-skills
 ```
 
 ## Install in Codex
