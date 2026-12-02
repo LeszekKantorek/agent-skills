@@ -86,7 +86,7 @@ For each action, settle:
 Arrange actions by dependency:
 
 - **Sequential:** produce prerequisites before dependent work.
-- **Parallel:** run independent actions together. Join their results before the next decision.
+- **Parallel:** run independent actions together. Join their results before the next decision. Only one agent edits each shared file.
 - **Conditional:** branch on established conditions. Give every branch an end.
 
 Example of parallel work joined into a decision:
@@ -127,7 +127,7 @@ In a skill collection, follow its conventions: section names, step format, versi
 Write the body with the forms from [How to write](#how-to-write). Add guidance only where the executing agent would otherwise fail:
 
 - **Knowledge:** domain facts the agent lacks.
-- **Decisions:** criteria where interpretations diverge.
+- **Decisions:** criteria where interpretations diverge. List and define every value the agent can choose.
 - **Exceptions:** conditions that change the action.
 - **Examples:** when one example separates interpretations better than a rule.
 - **Scripts:** deterministic or repeated operations.
@@ -144,7 +144,9 @@ skill-name/
 
 Link each resource from the instruction that needs it. State when to read it.
 
-For a delegated skill, keep each delegated step in `SKILL.md` under its own heading. Move a step to its own file only if it outgrows the rest of `SKILL.md`. Tell the lead agent what each delegate receives and returns.
+Hand off to another skill by name: "Invoke the `x` skill. Continue by following that skill." Use only inputs and modes its SKILL.md defines.
+
+For a delegated skill, keep each delegated step in `SKILL.md` under its own heading. Move a step to its own file only if it outgrows the rest of `SKILL.md`. Tell the lead agent what each delegate receives and returns. Give a checking delegate the task and inputs, not the expected results.
 
 ### 4. Verify — delegate
 
@@ -179,7 +181,7 @@ The reviewer confirms:
 - [ ] Every action has its inputs; every result leads to a next action or an end.
 - [ ] Step 1 requirements and constraints are covered.
 - [ ] Step 2 decisions and exceptions are covered.
-- [ ] Links, metadata, and scripts work.
+- [ ] Links, metadata, and scripts work; each shell command, run or dry-run, gives its intended output.
 - [ ] Commands are short; no form is decorative.
 
 The reviewer returns each finding with the affected section and a proposed correction. Apply the supported corrections. Send the changed sections back to the reviewer. Stop when no supported findings remain. Report rejected findings with reasons.
@@ -198,7 +200,7 @@ Write the cases and their expected results before running them:
 - **Missing information:** asks or reports the gap instead of guessing.
 - **Near-miss:** the skill does not apply.
 
-Run each case in a separate agent. Start each runner in a directory without drafts or other versions of the skill.
+Run each case in a separate agent. Start each runner in a directory without drafts or other versions of the skill. Run a case with irreversible effects on a copy or as a dry run, or mark it unverified.
 
 | Role | Receives | Returns |
 | --- | --- | --- |
