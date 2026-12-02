@@ -15,7 +15,6 @@ All notable changes to this project are documented in this file. The format foll
 ### Removed
 
 - **technical-writing-rules** skill.
-- **procedural-skill-creator:** the `references/authoring-examples.md` file.
 
 ## [1.1.0] and earlier
 
