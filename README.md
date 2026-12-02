@@ -1,6 +1,6 @@
 # agent-skills
 
-Version: 2.0.0
+Version: 2.0.1
 
 Skills for AI agents to create concise, reusable procedures with clear decisions and verifiable results.
 

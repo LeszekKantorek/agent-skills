@@ -1,61 +1,249 @@
 ---
 name: procedural-skill-creator
-description: Create or revise agent skills as executable procedures with clear decisions, connected actions, and verifiable results.
+description: Create or revise agent skills as short executable procedures with clear decisions and verifiable results. Use when the user asks to write, restructure, shorten, or review a skill (SKILL.md). Not for one-off prompts, general documentation, or code changes unrelated to a skill.
 metadata:
-  version: "2.0.0"
+  version: "2.0.1"
 ---
 
 # Create executable skills
 
 ## Goal
 
-Create the smallest skill that reliably guides an agent from available information to the intended result.
+Produce the smallest skill that leads an agent from the available information to the intended result.
 
-## Orchestration
+## How to write
 
-As the lead agent, take responsibility for the execution of the procedure and the quality of its final result. Delegate each step to a separate subagent.
+This file is the model for the skills you write.
 
-Before starting a step, examine its instructions, intended result, and dependencies. Consider what information the subagent needs and prepare a prompt that connects its responsibility with the relevant context of the task.
+- **Length:** Write commands as short as the ones here. One action per sentence. Add a reason only when it changes behavior.
+- **Form:** Choose each Markdown form by the shape of the content, as this file does. Do not add a form only for variety.
+- **Transfer:** Copy the forms, not the topics. Do not put authoring advice into the skill you produce.
 
-Exchange information between delegated steps through working files rather than conversation context.
+| Content shape | Form |
+| --- | --- |
+| Single action | Imperative sentence |
+| Connected actions with qualifications | Short paragraph |
+| Independent items | Bulleted list |
+| Items of different kinds | List with **bold labels** |
+| Ordered actions | Numbered list or numbered headings |
+| Two to four alternatives, each needing explanation | **Named alternatives** |
+| Alternatives sharing comparison fields | Table |
+| Findings mapped to actions | Table |
+| Nested choices with distinct outcomes | Text decision tree |
+| Short chain of actions | Arrow sequence |
+| Parallel branches that join | Fork–join diagram |
+| Exact syntax, paths, formats, file layout | Inline code, fenced block, directory tree |
+| Shape of an output | Template |
+| Ambiguous wording | **Avoid / Prefer** pair |
+| Independently checkable properties | Checklist |
+| Exception or qualification | Blockquote |
+| Boundary | Negative sentence |
 
-Keep temporary working files outside the skill package.
+## Procedure
 
-When delegating a step, identify the relevant working files and ensure its findings are available to subsequent agents.
+```text
+Define → Design → Write → Verify → Test (when warranted) → Report
+```
 
-Coordinate the following steps:
+Perform steps 1–3 yourself. Delegate step 4, and step 5 when warranted, to separate agents with fresh context.
 
-| Step | Relevant context | Responsibility and expected result |
+### 1. Define the capability
+
+Read the request. Inspect the sources that apply:
+
+- **Project:** instructions, documentation, related skills.
+- **Prior work:** examples, previous versions, records of real execution.
+- **Dependencies:** scripts, tools, platform contracts.
+
+If no sources exist, work from the request and report that.
+
+State in one sentence what is different after successful execution.
+
+Establish:
+
+- the requests that should select the skill;
+- near-misses that need another skill or none, and what distinguishes them;
+- required inputs, constraints, and what is missing.
+
+Weigh each source by what it is:
+
+| Source | Treat as |
+| --- | --- |
+| Requirement | Binding |
+| Existing behavior | Preserve unless the request changes it |
+| User correction | Overrides earlier statements |
+| Example | Illustration; its details are not requirements |
+| Proposal | Undecided |
+
+Resolve conflicts by authority, scope, and evidence. For a scoped revision, keep behavior outside the requested change.
+
+```text
+Missing information
+    ├── Changes the result materially ──→ Ask the user
+    ├── Has a safe default ─────────────→ Use it and report the assumption
+    └── Not needed for this skill ──────→ Ignore it
+```
+
+### 2. Design the procedure
+
+Work backward from the outcome. Define each action by the result it establishes, not by the activity.
+
+**Avoid:** Review the data carefully.
+
+**Prefer:** Compare record counts and column names with the source.
+
+For each action, settle:
+
+1. The inputs and preceding results it needs.
+2. Its possible results, including partial or missing ones.
+3. The next action for each result.
+4. How completion is recognized.
+
+Arrange actions by dependency:
+
+- **Sequential:** produce prerequisites before dependent work.
+- **Parallel:** run independent actions together. Join their results before the next decision.
+- **Conditional:** branch on established conditions. Give every branch an end.
+
+Example of parallel work joined into a decision:
+
+```text
+Reported discrepancy
+    ├── Read expected behavior ──┐
+    └── Inspect observations ────┤
+                                 ↓
+                          Compare findings
+                                 ├── Cause supported ──→ Correct → Recheck
+                                 └── Cause uncertain ──→ Report the gap
+```
+
+Remove actions whose results nothing uses. Place decisions before expensive or irreversible work.
+
+Choose the execution approach:
+
+**Direct.** One agent runs the whole procedure. Default when the steps share context.
+
+**Delegated.** A lead agent hands steps to separate agents. Use it only when a step needs independent judgment, isolated context, or parallel work worth the coordination cost.
+
+### 3. Write the skill
+
+Write `SKILL.md` in English. Start with frontmatter:
+
+```yaml
+---
+name: record-inspector
+description: Inspect tabular records for missing values and inconsistent field types. Use for CSV or JSON exports. Not for free-form log messages.
+---
+```
+
+The description names the capability, the requests that select it, and the consequential exclusions. Match `name` to the folder name. Use lowercase letters and hyphens.
+
+Write the body with the forms from [How to write](#how-to-write). Add guidance only where the executing agent would otherwise fail:
+
+- **Knowledge:** domain facts the agent lacks.
+- **Decisions:** criteria where interpretations diverge.
+- **Exceptions:** conditions that change the action.
+- **Examples:** when one example separates interpretations better than a rule.
+- **Scripts:** deterministic or repeated operations.
+
+Keep the package as small as the work allows:
+
+```text
+skill-name/
+├── SKILL.md      # always
+├── references/   # knowledge needed only in some cases
+├── scripts/      # deterministic operations
+└── assets/       # templates and files used in the output
+```
+
+Link each resource from the instruction that needs it. State when to read it.
+
+For a delegated skill, keep each delegated step in `SKILL.md` under its own heading. Move a step to a separate file only when it is longer than the rest of `SKILL.md`. Tell the lead agent what each delegate receives and returns.
+
+### 4. Verify — delegate
+
+Give one reviewer agent:
+
+- the [How to write](#how-to-write) section and this section;
+- the step 1 results: outcome, selecting requests, near-misses, inputs, constraints;
+- the skill, and for a revision, the previous version.
+
+Do not pass your reasoning.
+
+The reviewer examines these signals:
+
+| Signal | Question | Correction |
 | --- | --- | --- |
-| [1. Establish the capability](steps/1-establish-capability.md) | User request, relevant sources, and existing skill when applicable. | Establish the outcome, selection boundaries, requirements, constraints, and unresolved choices. |
-| [2. Design the procedure](steps/2-design-procedure.md) | Established capability and relevant source findings. | Establish the actions, decisions, dependencies, responsibilities, execution approach, and its rationale. |
-| [3. Create or update the skill](steps/3-create-skill.md) | Established capability, designed procedure, and relevant source material. | Produce the skill and its necessary resources. Identify the resulting structure, additions, adaptations, and consequential omissions. |
-| [4. Verify the skill](steps/4-verify-skill.md) | Established capability, procedure design, and created or updated skill. | Independently review the instructions, dependencies, and resources. Identify defects, affected steps, proposed corrections, and unresolved problems. |
-| [5. Test the skill](steps/5-test-skill.md) | Established capability, skill under test, verification findings, and baseline when applicable. | Execute representative tasks and establish observed selection, execution, and results, including failures and test limitations. |
+| Activity without result | What does it establish? Who needs it? | Define the result or remove the action |
+| Assumed success | What if the input is partial or missing? | Handle the alternative |
+| Ambiguous decision | Do two readings lead to different behavior? | Add a criterion or an example |
+| Conflicting parallel work | Do branches share mutable state? | Order or separate them |
+| Repetition | Does each copy govern something different? | Merge the copies |
+| Generic advice | Does it change the result? | Make it concrete or remove it |
+| Overcompression | Was a condition or exception lost? | Restore it |
+| Borrowed requirement | Does it come only from an example? | Remove it |
+| Authoring advice in the result | Does it help execution? | Remove it |
+| Decorative form | Does the form match the content shape? | Use the fitting form |
 
-Supervise the delegated work and evaluate each result. Consider whether it satisfies the purpose of the step and provides the information needed by subsequent agents.
+The reviewer confirms:
 
-Carry forward relevant findings, decisions, their rationale, and unresolved conditions.
+- [ ] The description separates intended requests from near-misses.
+- [ ] Every action has its inputs; every result leads to a next action or an end.
+- [ ] The requirements and constraints from step 1 and the decisions and exceptions from step 2 are covered.
+- [ ] Links, metadata, and scripts work.
+- [ ] Commands are short; no form is decorative.
 
-If a result is insufficient, resolve the problem with the responsible subagent before continuing dependent work.
+The reviewer returns each finding with the affected section and a proposed correction. Apply the supported corrections. Send the changed sections back to the reviewer. Stop when no supported findings remain. Report rejected findings with reasons.
 
-For scoped revisions, preserve established behavior and execute the affected steps, including verification and testing.
+If separate agents are unavailable, review the skill yourself against this section. Report that the review was not independent.
 
-Resolve blockers with the user when necessary. Return to the affected steps when verification or testing identifies problems and repeat the affected checks and tests.
+### 5. Test — delegate when warranted
 
-If subagents are unavailable, report the limitation rather than claim independent execution.
+Test when the skill has branches, delegation, or scripts, or when it changes established behavior. Otherwise skip the test and report it as untested.
 
-## Final report
+Write the cases and their expected results before running them:
 
-Provide a concise summary that helps the user understand, review, and use the completed skill.
+- **Typical task:** reaches the intended result.
+- **Missing information:** asks or reports the gap instead of guessing.
+- **Near-miss:** the skill does not apply.
 
-Consider information relevant to:
+Run each case in a separate agent:
 
-- What was created, preserved, changed, or omitted.
-- The package structure and purpose of its files.
-- The execution approach, including stages, responsibilities, and dependencies.
-- Significant design decisions and their rationale.
+| Role | Receives | Returns |
+| --- | --- | --- |
+| You, before the run | Capability and cases | Expected result per case |
+| Runner, one per case | Skill path and test request only | Result and a short execution record |
+| You, after the run | Expected and observed results | Pass, fail, or unverified per case |
 
-Use directory trees or workflow diagrams when helpful.
+```text
+Test cases
+    ├── Runner: typical task ─────────┐
+    ├── Runner: missing information ──┤
+    └── Runner: near-miss ────────────┤
+                                      ↓
+                         Compare with expectations
+```
 
-Summarize verification findings, test results, unresolved problems, and limitations.
+Do not add instructions that compensate for gaps in the skill.
+
+> A runner given the skill path tests execution, not selection. Mark selection as unverified unless the skill is installed and the runner chooses it unprompted.
+
+For a revision, run the previous version on the same cases. A case that passed before must still pass. Report any regression.
+
+On failure, find the instruction that caused it. Fix the class of problem, not only the case. Rerun the affected cases. If a case still fails after the correction, report it as an open issue.
+
+If separate agents are unavailable, report the skill as untested. Do not substitute reading for running.
+
+## Report
+
+Return a short summary:
+
+```markdown
+**Skill:** <name> — <one-sentence outcome>
+**Changes:** <new skill, or kept / changed / removed parts>
+**Structure:** <directory tree>
+**Key decisions:** <decision — reason>
+**Verification:** <findings and corrections>
+**Tests:** <case — result>; untested: <what and why>
+**Open issues:** <items>
+```
