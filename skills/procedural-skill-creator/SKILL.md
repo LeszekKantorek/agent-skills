@@ -9,15 +9,19 @@ metadata:
 
 ## Goal
 
-Produce the smallest skill that leads an agent from the available information to the intended result.
+Produce the smallest skill that leads an agent from its inputs to the intended result.
 
 ## How to write
 
 This file is the model for the skills you write.
 
-- **Length:** Write commands as short as the ones here. One action per sentence. Add a reason only when it changes behavior.
+- **Length:** One action per sentence. Delete any word whose removal does not change what the agent does. Add a reason only when it changes behavior. When in doubt, keep a sentence under 15 words.
 - **Form:** Choose each Markdown form by the shape of the content, as this file does. Do not add a form only for variety.
 - **Transfer:** Copy the forms, not the topics. Do not put authoring advice into the skill you produce.
+
+**Avoid:** Make sure to carefully consider whether the relevant sources contain the information you may need.
+
+**Prefer:** Read the project instructions. Note what is missing.
 
 | Content shape | Form |
 | --- | --- |
@@ -123,7 +127,7 @@ Choose the execution approach:
 
 **Direct.** One agent runs the whole procedure. Default when the steps share context.
 
-**Delegated.** A lead agent hands steps to separate agents. Use it only when a step needs independent judgment, isolated context, or parallel work worth the coordination cost.
+**Delegated.** A lead agent hands steps to separate agents. Use it only when a step needs independent judgment, isolated context, or parallel work. The gain must outweigh the coordination cost.
 
 ### 3. Write the skill
 
@@ -158,7 +162,7 @@ skill-name/
 
 Link each resource from the instruction that needs it. State when to read it.
 
-For a delegated skill, keep each delegated step in `SKILL.md` under its own heading. Move a step to a separate file only when it is longer than the rest of `SKILL.md`. Tell the lead agent what each delegate receives and returns.
+For a delegated skill, keep each delegated step in `SKILL.md` under its own heading. Move a step to its own file only if it outgrows the rest of `SKILL.md`. Tell the lead agent what each delegate receives and returns.
 
 ### 4. Verify — delegate
 
@@ -180,6 +184,8 @@ The reviewer examines these signals:
 | Conflicting parallel work | Do branches share mutable state? | Order or separate them |
 | Repetition | Does each copy govern something different? | Merge the copies |
 | Generic advice | Does it change the result? | Make it concrete or remove it |
+| Filler words | "consider", "ensure that", "as appropriate", "relevant", "carefully"? | Delete them or name the action |
+| Long sentence | Does it hold more than one action, or exceed 15 words without need? | Split it or cut words |
 | Overcompression | Was a condition or exception lost? | Restore it |
 | Borrowed requirement | Does it come only from an example? | Remove it |
 | Authoring advice in the result | Does it help execution? | Remove it |
@@ -189,7 +195,8 @@ The reviewer confirms:
 
 - [ ] The description separates intended requests from near-misses.
 - [ ] Every action has its inputs; every result leads to a next action or an end.
-- [ ] The requirements and constraints from step 1 and the decisions and exceptions from step 2 are covered.
+- [ ] Step 1 requirements and constraints are covered.
+- [ ] Step 2 decisions and exceptions are covered.
 - [ ] Links, metadata, and scripts work.
 - [ ] Commands are short; no form is decorative.
 
