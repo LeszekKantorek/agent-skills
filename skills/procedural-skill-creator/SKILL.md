@@ -122,6 +122,8 @@ description: Inspect tabular records for missing values and inconsistent field t
 
 The description names the capability, the requests that select it, and the consequential exclusions. Match `name` to the folder name. Use lowercase letters and hyphens.
 
+In a skill collection, follow its conventions: section names, step format, version scheme. If the collection versions its skills, update every version field for a revision.
+
 Write the body with the forms from [How to write](#how-to-write). Add guidance only where the executing agent would otherwise fail:
 
 - **Knowledge:** domain facts the agent lacks.
@@ -182,6 +184,8 @@ The reviewer confirms:
 
 The reviewer returns each finding with the affected section and a proposed correction. Apply the supported corrections. Send the changed sections back to the reviewer. Stop when no supported findings remain. Report rejected findings with reasons.
 
+After any later change to the skill, however small, repeat this review.
+
 If separate agents are unavailable, review the skill yourself against this section. Report that the review was not independent.
 
 ### 5. Test — delegate when warranted
@@ -194,12 +198,12 @@ Write the cases and their expected results before running them:
 - **Missing information:** asks or reports the gap instead of guessing.
 - **Near-miss:** the skill does not apply.
 
-Run each case in a separate agent:
+Run each case in a separate agent. Start each runner in a directory without drafts or other versions of the skill.
 
 | Role | Receives | Returns |
 | --- | --- | --- |
 | You, before the run | Capability and cases | Expected result per case |
-| Runner, one per case | Skill path and test request only | Result and a short execution record |
+| Runner, one per case | Skill path, test request, and its input files only | Result and a short execution record |
 | You, after the run | Expected and observed results | Pass, fail, or unverified per case |
 
 ```text
