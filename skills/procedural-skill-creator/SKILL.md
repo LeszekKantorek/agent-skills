@@ -16,32 +16,12 @@ Produce the smallest skill that leads an agent from its inputs to the intended r
 This file is the model for the skills you write.
 
 - **Length:** One action per sentence. Delete any word whose removal does not change what the agent does. Add a reason only when it changes behavior. When in doubt, keep a sentence under 15 words.
-- **Form:** Choose each Markdown form by the shape of the content, as this file does. Do not add a form only for variety.
+- **Form:** Let the content choose the form. Order → numbered list. Comparison → table. Branching → decision tree. Exact syntax → code block. See how this file does it. Do not add a form only for variety.
 - **Transfer:** Copy the forms, not the topics. Do not put authoring advice into the skill you produce.
 
 **Avoid:** Make sure to carefully consider whether the relevant sources contain the information you may need.
 
 **Prefer:** Read the project instructions. Note what is missing.
-
-| Content shape | Form |
-| --- | --- |
-| Single action | Imperative sentence |
-| Connected actions with qualifications | Short paragraph |
-| Independent items | Bulleted list |
-| Items of different kinds | List with **bold labels** |
-| Ordered actions | Numbered list or numbered headings |
-| Two to four alternatives, each needing explanation | **Named alternatives** |
-| Alternatives sharing comparison fields | Table |
-| Findings mapped to actions | Table |
-| Nested choices with distinct outcomes | Text decision tree |
-| Short chain of actions | Arrow sequence |
-| Parallel branches that join | Fork–join diagram |
-| Exact syntax, paths, formats, file layout | Inline code, fenced block, directory tree |
-| Shape of an output | Template |
-| Ambiguous wording | **Avoid / Prefer** pair |
-| Independently checkable properties | Checklist |
-| Exception or qualification | Blockquote |
-| Boundary | Negative sentence |
 
 ## Procedure
 
@@ -189,7 +169,7 @@ The reviewer examines these signals:
 | Overcompression | Was a condition or exception lost? | Restore it |
 | Borrowed requirement | Does it come only from an example? | Remove it |
 | Authoring advice in the result | Does it help execution? | Remove it |
-| Decorative form | Does the form match the content shape? | Use the fitting form |
+| Decorative form | Does the content need this form? | Use the fitting form |
 
 The reviewer confirms:
 
