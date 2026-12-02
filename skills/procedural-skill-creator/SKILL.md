@@ -1,119 +1,242 @@
 ---
 name: procedural-skill-creator
-description: Use to create or revise skills as executable procedures with clear decisions, connected steps, and verifiable results.
+description: Create or revise agent skills as short executable procedures with clear decisions and verifiable results. Use when the user asks to write, restructure, shorten, or review a skill (SKILL.md). Not for one-off prompts, general documentation, or code changes unrelated to a skill.
 metadata:
-  version: "1.1.0"
+  version: "2.0.2"
 ---
 
-# Create Executable Skills
+# Create executable skills
 
 ## Goal
 
-Create skills that guide agents through connected actions and justified decisions, from available inputs to verifiable results.
+Produce the smallest skill that leads an agent from its inputs to the intended result.
 
-## Steps
+## How to write
 
-### 1. Establish the capability and its boundaries
+This file is the model for the skills you write.
 
-* Establish what the skill must achieve, when it applies, and what work it covers.
-* Use the user's intent, supplied procedures, examples, and relevant existing skills.
-* For a scoped revision, retain established design choices. Apply the relevant steps to the requested change.
-* Use the questions below to establish the outcome, inputs, decisions, and boundaries.
+- **Length:** One action per sentence. Delete any word whose removal does not change what the agent does. Add a reason only when it changes behavior. When in doubt, keep a sentence under 15 words.
+- **Form:** Let the content choose the form. Order → numbered list. Comparison → table. Branching → decision tree. Exact syntax → code block. Open investigation → guiding questions with examples. See how this file does it. Do not add a form only for variety.
+- **Transfer:** Copy the forms, not the topics. Do not put authoring advice into the skill you produce.
 
-| Question | Establish | Example |
+**Avoid:** Make sure to carefully consider whether the relevant sources contain the information you may need.
+
+**Prefer:** Read the project instructions. Note what is missing.
+
+## Procedure
+
+```text
+Define → Design → Write → Verify → Test (when warranted) → Report
+```
+
+Perform steps 1–3 yourself. Delegate step 4, and step 5 when warranted, to separate agents with fresh context.
+
+### 1. Define the capability
+
+Read the request. Inspect the sources that apply:
+
+- **Project:** instructions, documentation, related skills.
+- **Prior work:** examples, previous versions, records of real execution.
+- **Dependencies:** scripts, tools, platform contracts.
+
+If no sources exist, work from the request and report that.
+
+State in one sentence what is different after successful execution.
+
+Establish:
+
+- the requests that should select the skill;
+- near-misses that need another skill or none, and what distinguishes them;
+- required inputs, constraints, and what is missing.
+
+Weigh each source by what it is:
+
+| Source | Treat as |
+| --- | --- |
+| Requirement | Binding |
+| Existing behavior | Preserve unless the request changes it |
+| User correction | Overrides earlier statements |
+| Example | Illustration; its details are not requirements |
+| Proposal | Undecided |
+
+Resolve conflicts by authority, scope, and evidence. For a scoped revision, keep behavior outside the requested change.
+
+```text
+Missing information
+    ├── Changes the result materially ──→ Ask the user
+    ├── Has a safe default ─────────────→ Use it and report the assumption
+    └── Not needed for this skill ──────→ Ignore it
+```
+
+### 2. Design the procedure
+
+Work backward from the outcome. Define each action by the result it establishes, not by the activity.
+
+**Avoid:** Review the data carefully.
+
+**Prefer:** Compare record counts and column names with the source.
+
+For each action, settle:
+
+1. The inputs and preceding results it needs.
+2. Its possible results, including partial or missing ones.
+3. The next action for each result.
+4. How completion is recognized.
+
+Arrange actions by dependency:
+
+- **Sequential:** produce prerequisites before dependent work.
+- **Parallel:** run independent actions together. Join their results before the next decision. Only one agent edits each shared file.
+- **Conditional:** branch on established conditions. Give every branch an end.
+
+Example of parallel work joined into a decision:
+
+```text
+Reported discrepancy
+    ├── Read expected behavior ──┐
+    └── Inspect observations ────┤
+                                 ↓
+                          Compare findings
+                                 ├── Cause supported ──→ Correct → Recheck
+                                 └── Cause uncertain ──→ Report the gap
+```
+
+Remove actions whose results nothing uses. Place decisions before expensive or irreversible work.
+
+Choose the execution approach:
+
+**Direct.** One agent runs the whole procedure. Default when the steps share context.
+
+**Delegated.** A lead agent hands steps to separate agents. Use it only when a step needs independent judgment, isolated context, or parallel work. The gain must outweigh the coordination cost.
+
+### 3. Write the skill
+
+Write `SKILL.md` in English. Start with frontmatter:
+
+```yaml
+---
+name: record-inspector
+description: Inspect tabular records for missing values and inconsistent field types. Use for CSV or JSON exports. Not for free-form log messages.
+---
+```
+
+The description names the capability, the requests that select it, and the consequential exclusions. Match `name` to the folder name. Use lowercase letters and hyphens.
+
+In a skill collection, follow its conventions: section names, step format, version scheme. If the collection versions its skills, update every version field for a revision.
+
+Write the body with the forms from [How to write](#how-to-write). Add guidance only where the executing agent would otherwise fail:
+
+- **Knowledge:** domain facts the agent lacks.
+- **Decisions:** criteria where interpretations diverge. List and define every value the agent can choose.
+- **Exceptions:** conditions that change the action.
+- **Examples:** when one example separates interpretations better than a rule.
+- **Scripts:** deterministic or repeated operations.
+
+Keep the package as small as the work allows:
+
+```text
+skill-name/
+├── SKILL.md      # always
+├── references/   # knowledge needed only in some cases
+├── scripts/      # deterministic operations
+└── assets/       # templates and files used in the output
+```
+
+Link each resource from the instruction that needs it. State when to read it.
+
+Hand off to another skill by name: "Invoke the `x` skill. Continue by following that skill." Use only inputs and modes its SKILL.md defines.
+
+For a delegated skill, keep each delegated step in `SKILL.md` under its own heading. Move a step to its own file only if it outgrows the rest of `SKILL.md`. Tell the lead agent what each delegate receives and returns. Give a checking delegate the task and inputs, not the expected results.
+
+### 4. Verify — delegate
+
+Give one reviewer agent:
+
+- the [How to write](#how-to-write) section and this section;
+- the step 1 results: outcome, selecting requests, near-misses, inputs, constraints;
+- the skill, and for a revision, the previous version.
+
+Do not pass your reasoning.
+
+The reviewer examines these signals:
+
+| Signal | Question | Correction |
 | --- | --- | --- |
-| What change should execution produce? | A concrete outcome | Preserve project decisions so future work can use their rationale and conditions. |
-| What request should select this skill? | A recognizable need and conditions of use | Save findings from a completed investigation. |
-| What does the agent start with? | Available inputs, prerequisites, and their limits | A session contains observations, accepted decisions, and unresolved proposals. |
-| Which decisions require guidance? | Choices that affect the result | Choose what merits preservation and where its context belongs. |
-| What work belongs within this capability? | Its responsibility and boundary with adjacent work | Preserve new findings. Inspect related records. Broader reorganization belongs to collection maintenance. |
-| What is established, and what remains open? | Accepted requirements and constraints, distinguished from examples, proposals, and unresolved choices | An audit report appears in a supplied example. Whether the new skill needs one remains undecided. |
+| Activity without result | What does it establish? Who needs it? | Define the result or remove the action |
+| Assumed success | What if the input is partial or missing? | Handle the alternative |
+| Ambiguous decision | Do two readings lead to different behavior? | Add a criterion or an example |
+| Conflicting parallel work | Do branches share mutable state? | Order or separate them |
+| Repetition | Does each copy govern something different? | Merge the copies |
+| Generic advice | Does it change the result? | Make it concrete or remove it |
+| Filler words | "consider", "ensure that", "as appropriate", "relevant", "carefully"? | Delete them or name the action |
+| Long sentence | Does it hold more than one action, or exceed 15 words without need? | Split it or cut words |
+| Overcompression | Was a condition or exception lost? | Restore it |
+| Borrowed requirement | Does it come only from an example? | Remove it |
+| Authoring advice in the result | Does it help execution? | Remove it |
+| Decorative form | Does the content need this form? | Use the fitting form |
 
-* Use the table as a starting point for analysis. Formulate and examine other questions when needed to understand the capability and its boundaries.
-* Continue when the outcome, conditions of use, inputs, and responsibility are clear and unresolved requirements or design choices are explicit.
+The reviewer confirms:
 
-### 2. Design the flow of decisions and results
+- [ ] The description separates intended requests from near-misses.
+- [ ] Every action has its inputs; every result leads to a next action or an end.
+- [ ] Step 1 requirements and constraints are covered.
+- [ ] Step 2 decisions and exceptions are covered.
+- [ ] Links, metadata, and scripts work; each shell command, run or dry-run, gives its intended output.
+- [ ] Commands are short; no form is decorative.
 
-* Define how the target skill will use its inputs to achieve its intended result within the scope from Step 1.
-* Arrange actions into steps according to the information they require and the results needed by subsequent steps.
-* Use the table to check the role of each proposed step.
+The reviewer returns each finding with the affected section and a proposed correction. Apply the supported corrections. Send the changed sections back to the reviewer. Stop when no supported findings remain. Report rejected findings with reasons.
 
-| Design question | Establish | Correction when unclear |
+After any later change to the skill, however small, repeat this review.
+
+If separate agents are unavailable, review the skill yourself against this section. Report that the review was not independent.
+
+### 5. Test — delegate when warranted
+
+Test when the skill has branches, delegation, or scripts, or when it changes established behavior. Otherwise skip the test and report it as untested.
+
+Write the cases and their expected results before running them:
+
+- **Typical task:** reaches the intended result.
+- **Missing information:** asks or reports the gap instead of guessing.
+- **Near-miss:** the skill does not apply.
+
+Run each case in a separate agent. Start each runner in a directory without drafts or other versions of the skill. Run a case with irreversible effects on a copy or as a dry run, or mark it unverified.
+
+| Role | Receives | Returns |
 | --- | --- | --- |
-| What does this step achieve? | A useful change in understanding, selection, or artifact state | Replace activity labels such as “analyze” with the result the analysis must establish. |
-| What does it use? | Supplied material or an earlier result | Move prerequisite work earlier or identify the missing input. |
-| What decision or transformation happens here? | The operation that produces the result | Specify the action needed to produce the result from the available inputs. Combine steps that repeat analysis without producing distinct results. |
-| What consumes its result? | A later decision, action, or final deliverable | Remove work that does not support the skill's outcome. |
-| What happens when the evidence is incomplete? | A useful branch, retained gap, or focused clarification | Avoid requiring a confirmed answer when the next step can investigate alternatives. |
-| How is completion recognized? | A condition that permits the next action or completes the task | Match the condition to work actually performed at this stage. |
+| You, before the run | Capability and cases | Expected result per case |
+| Runner, one per case | Skill path, test request, and its input files only | Result and a short execution record |
+| You, after the run | Expected and observed results | Pass, fail, or unverified per case |
 
-* Examine other design questions when the flow remains unclear. Adapt the steps to the work required.
-* Continue when each step produces a useful result. Each supported branch must lead to another action or identify an unresolved condition.
+```text
+Test cases
+    ├── Runner: typical task ─────────┐
+    ├── Runner: missing information ──┤
+    └── Runner: near-miss ────────────┤
+                                      ↓
+                         Compare with expectations
+```
 
-### 3. Write the instructions and decision aids
+Do not add instructions that compensate for gaps in the skill.
 
-* Express the flow from Step 2 as instructions that specify actions, their objects, and relevant conditions.
-* Write a short frontmatter description for skill selection. State the outcome in a one-sentence Goal. Organize ordered actions into numbered lists for short procedures or numbered `###` headings for substantial steps. Keep subordinate instructions and tables within the step they qualify.
-* State each step's purpose, inputs, and necessary guidance. Add decision aids when they clarify a choice or ambiguity.
-* Use the table to select a suitable form.
+> A runner given the skill path tests execution, not selection. Mark selection as unverified unless the skill is installed and the runner chooses it unprompted.
 
-| Need | Useful form | Include when |
-| --- | --- | --- |
-| Understand source contributions | Question / Identify / Example | The agent must interpret varied material before acting. |
-| Select a response | Condition / Action | Different findings require different actions. |
-| Transform source content | Source contribution / Result / Example | The agent must preserve meaning while changing representation. |
-| Distinguish alternatives | Option / Choose when / Consequence | Selection depends on conditions or trade-offs. |
-| Check and correct a result | Check / Expected result / Correction | A failed check should lead to a specific correction. |
-| Show a consequential distinction | A filled example or before/after pair | An abstract instruction leaves plausible but materially different interpretations. |
+For a revision, run the previous version on the same cases. A case that passed before must still pass. Report any regression.
 
-* Adapt the form when no listed option supports the decision. For open tables, explain what to do when no row fits.
-* Preserve established constraints when adapting examples or decision aids.
-* Introduce a decision aid when its purpose is unclear. Keep interpretation guidance next to the aid it qualifies. State when the step is complete. Combine points that serve one purpose.
-* Use filled examples to clarify choices or results when needed. Present fictional tasks as illustrations, not instructions to execute.
-* Keep the procedure self-contained when practical. Add resources only when execution or conditional reading requires them.
-* Consult [authoring-examples.md](references/authoring-examples.md) when choosing Markdown structure, clarifying an instruction, or modeling a step.
-* Save the skill and required resources in the requested location.
-* Continue when the skill expresses the intended flow, with essential context and unresolved requirements visible.
+On failure, find the instruction that caused it. Fix the class of problem, not only the case. Rerun the affected cases. If a case still fails after the correction, report it as an open issue.
 
-### 4. Remove repetition without losing decisions
+If separate agents are unavailable, report the skill as untested. Do not substitute reading for running.
 
-* Remove text that adds no useful guidance. Preserve the instructions and distinctions needed to achieve the intended result.
-* Review the draft from Step 3, including tables and examples, against the scope and outcome established in Step 1.
-* Use the table to select the appropriate revision.
+## Report
 
-| Signal | Examine | Revision |
-| --- | --- | --- |
-| Generic quality advice | Does it identify a decision, object, or check? | Replace it with concrete guidance or remove it. |
-| Repeated enumeration | Does a bullet restate the table immediately below? | Keep a short instruction explaining how to use the table. |
-| Repeated protection | Is the same distinction already operational in a question, example, or check? | Remove the extra warning while retaining the operative distinction. |
-| Borrowed process rule | Does this task require the report, approval gate, commit, or fixed sequence used by an example? | Retain only requirements supported by the current task. |
-| Authoring instruction in the result | Does this tell the author how to write rather than the executing agent what to do? | Keep it in creation guidance instead of the produced skill. |
-| Necessary recurrence | Does the concept serve a different decision at each occurrence? | Retain distinct uses, such as choosing a source, updating it, and checking it. |
-| Overcompression | Did shortening remove a condition, reason, exception, or evidence limit that affects action? | Restore the missing distinction. |
+Return a short summary:
 
-* Choose another revision when the listed options do not address the problem.
-* Continue when each retained passage supports execution and the procedure still achieves its intended outcome.
-
-### 5. Check the complete procedure against representative use
-
-* Check the complete procedure against the scope, inputs, outcome, requirements, and unresolved choices established in Step 1. Check that it follows the flow designed in Step 2.
-* Compare the description and Goal with the complete procedure after the revisions in Step 4.
-* Use the table to identify problems and select corrections.
-
-| Check | Expected result | Correction |
-| --- | --- | --- |
-| Selection | A matching request selects the skill. A nearby unrelated request remains distinguishable. | Clarify its description or responsibility boundary. |
-| Step connections | Each step uses available inputs and leaves a result its successor can use | Correct missing prerequisites, repeated analysis, or unsupported transitions. |
-| Branch continuity | Uncertainty and alternative outcomes survive into the next applicable step | Replace an assumed successful result with the actual supported alternatives. |
-| Goal coverage | The complete workflow produces what the Goal promises | Adjust the procedure or Goal to the agreed responsibility. |
-| Decision quality | Tables and examples enable choices rather than repeat slogans | Supply relevant criteria or remove an unhelpful aid. |
-| Completion | The final check compares the result with original needs, including unresolved items | Restore dropped needs or make their unresolved state explicit. |
-| Structure and resources | Metadata, paths, references, and any executable helpers are usable | Correct structural errors and exercise helpers relevant to the change. |
-| Markdown structure | Headings, lists, and tables preserve scope and execution order in source and rendered output | Correct detached subordinate content, broken nesting, or skipped heading levels. |
-
-* Add checks when the table does not cover a consequence that could affect execution.
-* To check agent behavior, run a representative task with the target skill. Compare the result with the intended outcome.
-* Check skill selection with matching and nonmatching requests.
-* Correct problems. Repeat the affected checks.
-* State which checks you performed and what remains untested. Distinguish text review and structural checks from observed agent behavior.
-* Identify unresolved problems and explain why they remain unresolved.
+```markdown
+**Skill:** <name> — <one-sentence outcome>
+**Changes:** <new skill, or kept / changed / removed parts>
+**Structure:** <directory tree>
+**Key decisions:** <decision — reason>
+**Verification:** <findings and corrections>
+**Tests:** <case — result>; untested: <what and why>
+**Open issues:** <items>
+```
