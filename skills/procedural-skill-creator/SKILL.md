@@ -16,7 +16,7 @@ Produce the smallest skill that leads an agent from its inputs to the intended r
 This file is the model for the skills you write.
 
 - **Length:** One action per sentence. Delete any word whose removal does not change what the agent does. Add a reason only when it changes behavior. When in doubt, keep a sentence under 15 words.
-- **Form:** Let the content choose the form. Order → numbered list. Comparison → table. Branching → decision tree. Exact syntax → code block. See how this file does it. Do not add a form only for variety.
+- **Form:** Let the content choose the form. Order → numbered list. Comparison → table. Branching → decision tree. Exact syntax → code block. Open investigation → guiding questions with examples. See how this file does it. Do not add a form only for variety.
 - **Transfer:** Copy the forms, not the topics. Do not put authoring advice into the skill you produce.
 
 **Avoid:** Make sure to carefully consider whether the relevant sources contain the information you may need.
