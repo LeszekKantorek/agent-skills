@@ -274,7 +274,7 @@ test('names copied from JSON, CSV and Markdown select a key with a backslash', a
     // The key value is b\s; the name quotes it as ["b\\s"] and JSON doubles its backslashes.
     const raw = String.raw`o.["b\\s"]`;
     assert.deepEqual(json, [String.raw`o.["b\\\\s"]`, 'o.["it\'s"]', 'o.["it\'s"]', 'o.other']);
-    const csvNames = run(dir, '--path', 'a.js', '--format', 'csv').stdout.trimEnd().split('\n').slice(4)
+    const csvNames = run(dir, '--path', 'a.js', '--format', 'csv').stdout.trimEnd().split('\n').slice(5)
       .map(line => line.startsWith('"') ? line.slice(1, line.indexOf('",')).replaceAll('""', '"') : line.split(',')[0]);
     const markdownNames = run(dir, '--path', 'a.js', '--format', 'markdown').stdout.split('\n')
       .filter(line => line.startsWith('| o.')).map(line => line.split(' | ')[0].slice(2));

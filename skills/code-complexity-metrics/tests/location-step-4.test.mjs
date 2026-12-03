@@ -44,7 +44,7 @@ test('all representations consume the same once-normalized values', () => {
   const md = markdown(prepared.report, prepared.selected, aggregate);
   const cells = mdCells(md.split('\n').find(line => line.startsWith('| ') && line.includes('a\\')));
   assert.deepEqual(cells.slice(0, 2), [expectedName, json.functions[0].location]);
-  const csvLine = csv(prepared.report).split('\n')[4];
+  const csvLine = csv(prepared.report).split('\n')[5];
   assert.deepEqual(csvCells(csvLine).slice(0, 2), [expectedName, json.functions[0].location]);
   const explain = markdown(prepared.report, prepared.selected, aggregate, true);
   const header = explain.split('\n').find(line => line.startsWith('## '));
@@ -57,7 +57,7 @@ test('all representations consume the same once-normalized values', () => {
   assert.match(explain, /function x\(\)\{[^\r\n]+\r\n {2}return 1;[^\r\n]+\r\n\}/u);
   assert.equal(diagnosticText(prepared.report), `${json.diagnostics[0].location}: ${json.diagnostics[0].error} (${expectedName})`);
   assert.equal(markdown(prepared.report, prepared.selected, aggregate), md);
-  assert.equal(csv(prepared.report).split('\n')[4], csvLine);
+  assert.equal(csv(prepared.report).split('\n')[5], csvLine);
   assert.equal(makeReport(aggregate, String.raw`  a\n`).report.functions.length, 0);
   // The filter matches the raw name and its public text, so copies from any format select it.
   assert.equal(makeReport(fixture('  a\n.rest'), '  a\n').report.functions.length, 1);
@@ -67,7 +67,7 @@ test('all representations consume the same once-normalized values', () => {
 test('Markdown preserves empty, whitespace, literal entities, and backslashes next to pipes', () => {
   for (const name of ['', ' ', '  ', ' &#32; ', '\u00a0\u2002 a\u202fb \u2002\u202f', '\u00a0\u2002\u202f', String.raw`\|`, String.raw`\\|tail`, String.raw`a|\|b`]) {
     const aggregate = fixture(name); const result = makeReport(aggregate);
-    const line = markdown(result.report, result.selected, aggregate).split('\n')[8];
+    const line = markdown(result.report, result.selected, aggregate).split('\n')[10];
     assert.equal(mdCells(line)[0], name.replaceAll('\\', '\\\\'));
   }
 });
@@ -162,6 +162,6 @@ test('Markdown and explain put the sole application version on its own line', ()
     if (explain) assert.ok(output.includes('Rules version: 2.0'));
     const metadata = output.split(/\n(?=## |\| Name |### )/)[0];
     const versionLines = metadata.split('\n').filter(line => /version\s*:/i.test(line));
-    assert.deepEqual(versionLines, [`Version: ${report.version}`]);
+    assert.deepEqual(versionLines, [`Version: ${report.version}`, `Rules version: ${report.rules_version}`]);
   }
 });

@@ -40,7 +40,8 @@ function valid(fragment, v) {
 }
 const complete = {
   version: '20261122.0.0',
-  summary: {files: 1, functions_found: 1, functions_presented: 1, function_discovery_complete: true,
+  rules_version: '3.4',
+  summary: {files: 1, functions_found: 1, functions_selected: 1, functions_presented: 1, function_discovery_complete: true,
     has_errors: false},
   files: [{fileId: '/x.js', analyzed: true, functionDiscoveryComplete: true}],
   functions: [{name: 'f', location: 'x.js:1:1:2',
@@ -49,7 +50,7 @@ const complete = {
   diagnostics: [{error: 'X: x', name: 'f', location: 'x.js:1:1:2'}],
 };
 test('schema closes all report objects and validates required fields and types', () => {
-  const empty = structuredClone(complete); Object.assign(empty.summary, {files: 0, functions_found: 0, functions_presented: 0}); empty.files = []; empty.functions = []; empty.diagnostics = [];
+  const empty = structuredClone(complete); Object.assign(empty.summary, {files: 0, functions_found: 0, functions_selected: 0, functions_presented: 0}); empty.files = []; empty.functions = []; empty.diagnostics = [];
   const partial = structuredClone(complete); partial.functions[0].error = 'X'; partial.functions[0].metrics = {cognitive_complexity: null, halstead_volume: null}; partial.functions[0].halstead_counts = null; partial.functions[0].name = '(anonymous@1:1)'; partial.diagnostics[0] = { error: 'X', name: null, location: 'x.js:0:0:null' }; partial.summary.has_errors = true;
   for (const report of [empty, complete, partial]) assert.ok(valid(schema, report));
   // Metrics are null exactly when the function has an error.
@@ -73,7 +74,7 @@ test('schema closes all report objects and validates required fields and types',
     const copy = structuredClone(complete); let parent = copy; for (const part of parts) parent = parent[part]; parent.extra = true;
     assert.equal(valid(schema, copy), false, `extra ${parts.join('.')}`);
   }
-  check(schema, complete, []); assert.equal(count, 27);
+  check(schema, complete, []); assert.equal(count, 29);
   for (const location of [':1:1:2', 'x:0:1:2', 'x:1:0:2', 'x:1:1:-1', 'x:1:1:null', 'x:1:1:2\n', 'x:1:1:2\r', 'x:1:1:2\u2028', 'x:1:1:2\u2029']) { const r = structuredClone(complete); r.functions[0].location = location; assert.equal(valid(schema, r), false, location); }
   for (const location of ['x:0:1:2', 'x:1:0:2', 'x:0:0:-1', 'x:1:1:null', ':0:0:null', 'x:0:0:null\n', 'x:0:0:1\r']) { const r = structuredClone(complete); r.diagnostics[0].location = location; assert.equal(valid(schema, r), false, location); }
   for (const location of ['x:0:0:0', 'x:0:0:null']) { const r = structuredClone(complete); r.diagnostics[0] = { error: 'X', name: null, location }; assert.ok(valid(schema, r), location); r.diagnostics[0].name = 'f'; assert.equal(valid(schema, r), false, location); }
@@ -85,7 +86,7 @@ test('schema closes all report objects and validates required fields and types',
   for (const fileId of [String.raw`/x\ny`, String.raw`/x\\ny`, String.raw`/x\u0085`]) { const r = structuredClone(complete); r.files[0].fileId = fileId; assert.ok(valid(schema, r), fileId); }
   for (const location of ['x\ny:1:1:2', String.raw`x\q:1:1:2`]) { const r = structuredClone(complete); r.functions[0].location = location; assert.equal(valid(schema, r), false, location); }
   const relative = structuredClone(complete); relative.files[0].fileId = 'x.js'; assert.equal(valid(schema, relative), false);
-  for (const mutate of [r => { r.version = ''; }, r => { r.summary.files = -1; }, r => { r.functions[0].metrics.cognitive_complexity = -1; }, r => { r.functions[0].metrics.halstead_volume = -1; }, r => { r.functions[0].halstead_counts.n1 = 0.5; }, r => { r.functions[0].metrics.statement_count = 1; }, r => { r.functions[0].metrics.cyclomatic_complexity = 1; }, r => { r.functions[0].metrics.fan_in = 1; }, r => { r.functions[0].call_graph = {}; }]) { const r = structuredClone(complete); mutate(r); assert.equal(valid(schema, r), false); }
+  for (const mutate of [r => { r.version = ''; }, r => { r.rules_version = '3.3'; }, r => { delete r.rules_version; }, r => { delete r.summary.functions_selected; }, r => { r.summary.functions_selected = -1; }, r => { r.summary.files = -1; }, r => { r.functions[0].metrics.cognitive_complexity = -1; }, r => { r.functions[0].metrics.halstead_volume = -1; }, r => { r.functions[0].halstead_counts.n1 = 0.5; }, r => { r.functions[0].metrics.statement_count = 1; }, r => { r.functions[0].metrics.cyclomatic_complexity = 1; }, r => { r.functions[0].metrics.fan_in = 1; }, r => { r.functions[0].call_graph = {}; }]) { const r = structuredClone(complete); mutate(r); assert.equal(valid(schema, r), false); }
 });
 test('CLI uses module package version in all formats independently of cwd', async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'schema7-'));
@@ -104,6 +105,7 @@ test('CLI uses module package version in all formats independently of cwd', asyn
       assert.equal(result.status, 0, result.stderr);
       const versionLine = args.includes('csv') ? '# Version: 20261122.0.0' : 'Version: 20261122.0.0';
       assert.deepEqual(result.stdout.split('\n').filter(line => /^(?:# )?Version: /.test(line)), [versionLine]);
+      assert.deepEqual(result.stdout.split('\n').filter(line => /^(?:# )?Rules version: /.test(line)), [versionLine.replace('Version: 20261122.0.0', 'Rules version: 3.4')]);
       assert.ok(!result.stdout.includes('9.8.7'));
     }
   } finally { await rm(dir, { recursive: true, force: true }); }
@@ -122,15 +124,15 @@ test('all formats read a changed version from an isolated package', async () => 
     const cli = path.join(copy, 'scripts', 'measure.mjs');
     const run = args => { const result = spawnSync(process.execPath, [cli, '--path', 'good.js', ...args], { cwd, encoding: 'utf8' }); assert.equal(result.status, 0, result.stderr); return result.stdout; };
     const report = JSON.parse(run([])); assert.equal(valid(schema, report), false); assert.equal(report.version, '7.11.13');
-    assert.deepEqual(Object.keys(report), ['version', 'summary', 'files', 'functions', 'diagnostics']);
-    const summary = 'Files: 1; functions found: 1; functions presented: 1; function discovery complete: true; has errors: false';
+    assert.deepEqual(Object.keys(report), ['version', 'rules_version', 'summary', 'files', 'functions', 'diagnostics']);
+    const summary = 'Files: 1; functions found: 1; functions selected: 1; functions presented: 1; function discovery complete: true; has errors: false';
     const compact = 'Files: 1 · Functions: 1';
     for (const args of [['--format', 'markdown'], ['--explain']]) {
       const lines = run(args).split('\n');
       const metadata = args.includes('--explain') ? summary : compact;
-      assert.deepEqual(lines.slice(0, 6), ['# Code Complexity Metrics', '', metadata, '', 'Version: 7.11.13', '']);
+      assert.deepEqual(lines.slice(0, 8), ['# Code Complexity Metrics', '', metadata, '', 'Version: 7.11.13', '', 'Rules version: 3.4', '']);
     }
     const lines = run(['--format', 'csv']).split('\n');
-    assert.deepEqual(lines.slice(0, 4), ['# Code Complexity Metrics', `# ${compact}`, '# Version: 7.11.13', 'Name,Location,Cognitive,Halstead Volume,Error']);
+    assert.deepEqual(lines.slice(0, 5), ['# Code Complexity Metrics', `# ${compact}`, '# Version: 7.11.13', '# Rules version: 3.4', 'Name,Location,Cognitive,Halstead Volume,Error']);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });

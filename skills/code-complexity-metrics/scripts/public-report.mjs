@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
+import { rulesVersion } from './rules-version.mjs';
 
 const applicationVersion = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
@@ -145,8 +146,27 @@ export function checkPattern(pattern) {
   return {pattern: alternatives.join('|')};
 }
 
-// --filter keeps the matching functions, then --exclude removes the matching ones.
-export function makeReport(aggregate, filter, exclude) {
+export const sortMetrics = ['cognitive', 'halstead'];
+
+// The sort key of a function; null when its metrics are unknown (it has an error).
+const sortKey = (record, metric) => record.error ? null : metric === 'cognitive' ? record.metrics.cognitive : record.halstead.volume;
+
+/**
+ * Order functions by a metric, largest first. Ties keep their input (file)
+ * order, and functions without a metric come last.
+ */
+function sortedBy(records, metric) {
+  if (metric === undefined) return records;
+  const keys = new Map(records.map(record => [record, sortKey(record, metric)]));
+  return records.toSorted((a, b) => {
+    const left = keys.get(a), right = keys.get(b);
+    return left === right ? 0 : left === null ? 1 : right === null ? -1 : right - left;
+  });
+}
+
+// --filter keeps the matching functions, then --exclude removes the matching
+// ones, --sort orders those left (file order by default) and --top keeps the first n.
+export function makeReport(aggregate, filter, exclude, {sort, top} = {}) {
   const ordered = [...aggregate.functions].sort((a, b) =>
     compare(a.fileId, b.fileId) || a.rootRange.startIndex - b.rootRange.startIndex || compare(a.id, b.id));
   const locations = new Map(ordered.map(record => {
@@ -161,7 +181,8 @@ export function makeReport(aggregate, filter, exclude) {
   const functionLocationsById = new Map([...locations].map(([id, { name, location }]) => [id, { name, location }]));
   const matches = filter === undefined ? null : nameMatcher(filter);
   const excluded = exclude === undefined ? null : nameMatcher(exclude);
-  const selected = ordered.filter(record => (!matches || matches(record.name)) && !(excluded && excluded(record.name)));
+  const matching = ordered.filter(record => (!matches || matches(record.name)) && !(excluded && excluded(record.name)));
+  const selected = sortedBy(matching, sort).slice(0, top);
   // A diagnostic names its owning function, if any, but is located at the error
   // itself. Without a range it falls back to the function, or to the whole file.
   const diagnostics = aggregate.diagnostics.map(diagnostic => {
@@ -194,9 +215,11 @@ export function makeReport(aggregate, filter, exclude) {
   return {
     report: {
       version: publicText(applicationVersion),
+      rules_version: rulesVersion,
       summary: {
         files: aggregate.files.length,
         functions_found: ordered.length,
+        functions_selected: matching.length,
         functions_presented: selected.length,
         function_discovery_complete: aggregate.functionDiscoveryComplete,
         has_errors: aggregate.hasErrors,
@@ -231,21 +254,21 @@ function csvCell(value) {
   return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
 function explainSummary({summary}) {
-  return `Files: ${summary.files}; functions found: ${summary.functions_found}; functions presented: ${summary.functions_presented}; function discovery complete: ${summary.function_discovery_complete}; has errors: ${summary.has_errors}`;
+  return `Files: ${summary.files}; functions found: ${summary.functions_found}; functions selected: ${summary.functions_selected}; functions presented: ${summary.functions_presented}; function discovery complete: ${summary.function_discovery_complete}; has errors: ${summary.has_errors}`;
 }
 
 function compactSummary({summary}) {
-  const {files, functions_found: found, functions_presented: shown} = summary;
-  const functions = shown === found ? String(found) : `${shown} of ${found}`;
+  const {files, functions_found: found, functions_selected: selected, functions_presented: shown} = summary;
+  // Presented of found; after both a filter and --top, also the count the filter left.
+  let functions = shown === found ? String(found) : `${shown} of ${found}`;
+  if (selected !== found && selected !== shown) functions += ` (${selected} selected)`;
   const parts = [`Files: ${files}`, `Functions: ${functions}`];
   if (!summary.function_discovery_complete) parts.push('Function discovery: incomplete');
   if (summary.has_errors) parts.push('Analysis errors');
   return parts.join(' · ');
 }
 
-function version(report) {
-  return `Version: ${report.version}`;
-}
+const versionLines = report => [`Version: ${report.version}`, `Rules version: ${report.rules_version}`];
 export function diagnosticText(report) {
   return report.diagnostics.map(diagnostic =>
     `${diagnostic.location}: ${diagnostic.error}${diagnostic.name === null ? '' : ` (${diagnostic.name})`}`).join('\n');
@@ -265,7 +288,7 @@ function summaryTable(report, encodeText = String, encodeName = encodeText, miss
 
 export function csv(report) {
   const {columns, rows} = summaryTable(report, String, String, '');
-  const lines = ['# Code Complexity Metrics', `# ${compactSummary(report)}`, `# ${version(report)}`, columns.join(',')];
+  const lines = ['# Code Complexity Metrics', `# ${compactSummary(report)}`, ...versionLines(report).map(line => `# ${line}`), columns.join(',')];
   for (const values of rows) lines.push(values.map(csvCell).join(','));
   return lines.join('\n') + '\n';
 }
@@ -397,7 +420,7 @@ function renderExplain(record, aggregate) {
 
 export function markdown(report, selected, aggregate, explain = false) {
   const summary = explain ? explainSummary(report) : compactSummary(report);
-  let output = `# Code Complexity Metrics\n\n${summary}\n\n${version(report)}\n\n`;
+  let output = `# Code Complexity Metrics\n\n${summary}\n\n${versionLines(report).join('\n\n')}\n\n`;
   if (!explain) {
     const {columns, rows} = summaryTable(report, cell, functionNameCell);
     const alignment = columns.map((column, index) => index < 2 || column === 'Error' ? '---' : '---:');

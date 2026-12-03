@@ -1,6 +1,6 @@
 # Generic metric rules
 
-Rules version: **3.3**.
+Rules version: **3.4**.
 
 The shared rules and the relevant language document form one scoring profile:
 

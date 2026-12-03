@@ -81,7 +81,7 @@ test('E08 manual AggregateResult keeps complete and partial owners across render
     assert.equal(filtered.report.summary.function_discovery_complete, false);
     assert.deepEqual(filtered.report.diagnostics, json.diagnostics);
     const filteredCsv = csv(filtered.report);
-    const csvNames = filteredCsv.split('\n').slice(4).filter(Boolean).map(line => line.split(',')[0]);
+    const csvNames = filteredCsv.split('\n').slice(5).filter(Boolean).map(line => line.split(',')[0]);
     assert.deepEqual(csvNames, expectedNames);
     const filteredTable = markdown(filtered.report, filtered.selected, result);
     assert.equal(filteredTable.split('\n')[2],

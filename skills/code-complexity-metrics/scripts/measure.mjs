@@ -5,28 +5,97 @@ import { inputFiles, languageFor } from './input-files.mjs';
 import { parse } from './parser.mjs';
 import { analyzerFor } from './analyzers/registry.mjs';
 import { aggregate } from './aggregation.mjs';
-import { makeReport, markdown, csv, diagnosticText, globalDiagnosticText, checkPattern } from './public-report.mjs';
+import { makeReport, markdown, csv, diagnosticText, globalDiagnosticText, checkPattern, sortMetrics } from './public-report.mjs';
+
+const usage = `Usage:
+  node measure.mjs [options]
+  node measure.mjs --help
+
+Measure Cognitive Complexity and Halstead Volume of Rust (.rs) and
+JavaScript (.js, .mjs) functions. Every option takes one value except
+--explain, --help and -h. Only --path may be repeated (--explain may be
+repeated harmlessly); any other option given twice is an error.
+
+Options:
+  --path <file-or-glob>  Files to report. Repeat for several; quote globs.
+                         With no --path the report is empty.
+  --format <format>      json (default), markdown or csv.
+  --filter <pattern>     Present only functions whose qualified name matches.
+  --exclude <pattern>    Then remove functions whose qualified name matches.
+  --sort <metric>        Order functions by cognitive or halstead, largest
+                         first. Ties keep file order; functions with an error
+                         (no metric) come last. Default: file order.
+  --top <n>              Present only the first n functions (a positive
+                         integer) after --filter, --exclude and --sort.
+                         Without --sort these are the first n in file order.
+  --explain              Markdown with annotated source and score columns per
+                         function; overrides --format.
+  --output <file>        Write the report to a file instead of standard output.
+  --help, -h             Print this help to standard output and exit 0, even
+                         when other arguments are present.
+
+Patterns (--filter, --exclude):
+  A name splits into segments at :: and . (not inside <...>, (...) or [...]).
+  A pattern matches when its segments equal a contiguous run of the name's
+  segments, compared whole and case-sensitively: new matches a::new, not
+  new_state; S::new matches that method; tests matches everything in module
+  tests. Separate alternatives with |; \\| is a literal |. Blank patterns,
+  alternatives and segments are errors.
+
+Output formats:
+  json      Full report: summary, files, functions with Halstead counts, and
+            diagnostics.
+  markdown  Summary and a table of functions.
+  csv       Metadata lines starting with #, then one row per function.
+  Every format shows the version and the rules version. Functions are in file
+  order unless --sort is given; --sort and --top apply to every format and to
+  --explain. Diagnostics are not affected by --filter, --exclude, --sort or
+  --top.
+
+Exit codes:
+  0  Success, or --help.
+  1  Invalid arguments (nothing is written), or an error occurred. A partial
+     report is still written when a reliable input result is available.
+`;
+
+class UsageError extends Error {}
+const usageError = message => new UsageError(message);
 
 function argumentsOf(args) {
+  // --help wins over every other argument, valid or not.
+  if (args.includes('--help') || args.includes('-h')) return { help: true };
   const options = { paths: [], format: 'json', explain: false };
+  const given = new Set();
+  const valueOptions = ['--path', '--format', '--output', '--filter', '--exclude', '--sort', '--top'];
   for (let i = 0; i < args.length; i++) {
     const key = args[i];
     if (key === '--explain') { options.explain = true; continue; }
-    if (!['--path', '--format', '--output', '--filter', '--exclude'].includes(key) || i + 1 === args.length || args[i + 1].startsWith('--')) throw Error('Invalid arguments');
+    if (!valueOptions.includes(key)) {
+      throw usageError(key.startsWith('-') ? `Unknown option ${key}` : `Unexpected argument ${key}`);
+    }
+    if (i + 1 === args.length || args[i + 1].startsWith('--')) throw usageError(`${key} needs a value`);
     const value = args[++i];
     if (key === '--path') { options.paths.push(value); continue; }
     const name = key.slice(2);
+    // Every other option takes one value.
+    if (given.has(key)) throw usageError(`${key} given more than once`);
+    given.add(key);
     if (key === '--filter' || key === '--exclude') {
       // One pattern per option; `|` combines alternatives.
-      if (options[name] !== undefined) throw Error(`${key} given more than once`);
       const {pattern, error} = checkPattern(value);
-      if (error) throw Error(`Invalid ${key}: ${error}`);
+      if (error) throw usageError(`Invalid ${key}: ${error}`);
       options[name] = pattern;
-      continue;
-    }
-    options[name] = value;
+    } else if (key === '--format') {
+      if (!['json', 'markdown', 'csv'].includes(value)) throw usageError(`--format must be json, markdown or csv (got ${value})`);
+      options.format = value;
+    } else if (key === '--sort') {
+      if (!sortMetrics.includes(value)) throw usageError(`--sort must be cognitive or halstead (got ${value})`);
+      options.sort = value;
+    } else if (key === '--top') {
+      if (!/^[1-9][0-9]*$/.test(value) || !Number.isSafeInteger(Number(value))) throw usageError(`--top must be a positive integer (got ${value})`);
+      options.top = Number(value);
+    } else options[name] = value;
   }
-  if (!['json', 'markdown', 'csv'].includes(options.format)) throw Error('Invalid format');
   return options;
 }
 const diagnostic = (code, category, message, fileId = null) => ({ code, category, message: String(message), fileId, range: null, owner: null, affectedMetrics: [], affectsFunctionDiscovery: true });
@@ -155,6 +224,7 @@ async function analyzeFile(file) {
 
 async function main() {
   const options = argumentsOf(process.argv.slice(2));
+  if (options.help) { process.stdout.write(usage); return; }
   const cwd = process.cwd();
   const inputErrors = [];
   const files = await inputFiles(options.paths, cwd, inputErrors);
@@ -166,7 +236,7 @@ async function main() {
   const usableInput = aggregateResult.files.some(file => file.analyzed ||
     aggregateResult.diagnostics.some(d => d.fileId === file.fileId && d.code === 'UNSUPPORTED_LANGUAGE'));
   const canPublish = !hasInputFailure || usableInput;
-  const { report, selected } = makeReport(aggregateResult, options.filter, options.exclude);
+  const { report, selected } = makeReport(aggregateResult, options.filter, options.exclude, { sort: options.sort, top: options.top });
   const globalErrors = aggregateResult.diagnostics.filter(d => d.fileId === null).map(globalDiagnosticText);
   const messages = [diagnosticText(report), ...globalErrors].filter(Boolean).join('\n');
   if (messages) process.stderr.write(messages + '\n');
@@ -180,4 +250,7 @@ async function main() {
   else process.stdout.write(output);
   if (report.summary.has_errors) process.exitCode = 1;
 }
-main().catch(error => { process.stderr.write(`${error.message}\n`); process.exitCode = 1; });
+main().catch(error => {
+  process.stderr.write(`${error.message}\n${error instanceof UsageError ? 'Run with --help for usage.\n' : ''}`);
+  process.exitCode = 1;
+});

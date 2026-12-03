@@ -8,9 +8,11 @@ test('empty explain prints only the report header and metadata', () => {
   assert.equal(result.stdout, [
     '# Code Complexity Metrics',
     '',
-    'Files: 0; functions found: 0; functions presented: 0; function discovery complete: true; has errors: false',
+    'Files: 0; functions found: 0; functions selected: 0; functions presented: 0; function discovery complete: true; has errors: false',
     '',
     'Version: 20261122.0.0',
+    '',
+    'Rules version: 3.4',
     '',
     '',
   ].join('\n'));
@@ -46,7 +48,7 @@ test('CSV quotes name and location delimiters with the metric columns', async ()
     await writeFile(path.join(dir, 'a,b.js'), source);
     const result = run(dir, '--path', 'a,b.js', '--format', 'csv');
     assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(result.stdout.split('\n').slice(3), [
+    assert.deepEqual(result.stdout.split('\n').slice(4), [
       'Name,Location,Cognitive,Halstead Volume,Error',
       `"o.['save,x']","a,b.js:1:12:12",0,0.00,None`,
       '',
@@ -93,14 +95,14 @@ test('JSON, CSV, Markdown and explain agree on metrics for Rust and JavaScript',
     const csvLines = csv.stdout.trimEnd().split('\n');
     const mdLines = md.stdout.split('\n').filter(line => line.startsWith('| '));
     const mdCells = line => line.split('|').slice(1, -1).map(cell => cell.trim());
-    assert.deepEqual(csvLines[3].split(','), columns);
+    assert.deepEqual(csvLines[4].split(','), columns);
     assert.deepEqual(mdCells(mdLines[0]), columns);
     const summary = 'Files: 2 · Functions: 6 of 12';
     assert.equal(md.stdout.split('\n')[2], summary);
     assert.equal(csvLines[1], '# ' + summary);
     const sections = explain.stdout.split(/^## /m).slice(1);
     assert.equal(report.functions.length, 6);
-    assert.equal(csvLines.length - 4, report.functions.length);
+    assert.equal(csvLines.length - 5, report.functions.length);
     assert.equal(mdLines.length - 2, report.functions.length);
     assert.equal(sections.length, report.functions.length);
     assert.doesNotMatch(explain.stdout, /Fan-In|Fan-Out|Instability|Call graph/);
@@ -111,7 +113,7 @@ test('JSON, CSV, Markdown and explain agree on metrics for Rust and JavaScript',
       const {n1, n2, eta1, eta2} = f.halstead_counts;
       const values = [f.name, f.location, cognitive, volume.toFixed(2), 'None'].map(String);
       assert.deepEqual(mdCells(mdLines[index + 2]), values);
-      assert.deepEqual(csvLines[index + 4].split(','), values);
+      assert.deepEqual(csvLines[index + 5].split(','), values);
       assert.deepEqual(sections[index].split('\n').slice(0, 4), [
         `${f.name} — ${f.location}`,
         `Cognitive: ${cognitive}`,
@@ -217,7 +219,7 @@ test('quoted method and anonymous callback use one location across formats and f
     const decode = text => text.replace(/\\([\\`*_\[\]()|!~#])/g, '$1').replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&');
     const rows = md.stdout.split('\n').filter(line => line.startsWith('| ') && !line.includes('---')).slice(1).map(line => line.split('|').slice(1,3).map(cell => decode(cell.trim())));
     assert.deepEqual(rows, expected);
-    const csvRows = csv.stdout.trimEnd().split('\n').slice(4);
+    const csvRows = csv.stdout.trimEnd().split('\n').slice(5);
     const scores = '0,0.00,None';
     assert.deepEqual(csvRows, expected.map(([name, location]) => `${name},${location},${scores}`));
     const headings = [...explain.stdout.matchAll(/^## (.*?) — (.*?)$/gm)].map(match => match.slice(1).map(decode));

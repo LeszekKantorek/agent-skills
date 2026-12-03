@@ -9,9 +9,9 @@ description: Measure and explain control flow and implementation size for Rust a
 
 The [generic metric rules](scripts/rules/generic-metric-rules.md) define Cognitive Complexity and Halstead Volume. Read them with the [Rust mappings](scripts/rules/rust-metric-rules.md) or [JavaScript mappings](scripts/rules/javascript-metric-rules.md) when interpreting results.
 
-Rules version: **3.3**. Recognized Rust macro arguments contribute recursively. Unsupported syntax produces diagnostics.
+Rules version: **3.4**. Recognized Rust macro arguments contribute recursively. Unsupported syntax produces diagnostics.
 
-Reports record the application version.
+Reports record the application version and the rules version (JSON `version` and `rules_version`, and a `Version:` and a `Rules version:` header line in Markdown, CSV and `--explain`). The rules version changes with every change of the scoring rules or of the report format.
 Derive new combinations from shared rules. Request a new rule for a genuine classification gap or conflict.
 
 ## Usage
@@ -54,6 +54,15 @@ Options:
                            Remove outers whose qualified name matches. Same
                            syntax and matching as --filter, applied after it.
                            Give --exclude at most once.
+  --sort <metric>          cognitive or halstead: present functions by that metric,
+                           largest first. Ties keep file order; a function with an
+                           error has no metric and comes last. Without --sort the
+                           order is the file order (files sorted by path, functions
+                           by position). Applies to every format and to --explain.
+  --top <n>                Present only the first n functions, a positive integer,
+                           counted after --filter, --exclude and --sort. Without
+                           --sort these are the first n in file order. Applies to
+                           every format and to --explain.
   --explain                Markdown with source, local score columns, and metric totals.
                            Overrides --format and omits the summary table.
                            Each function without an error gets a table. Rows inside
@@ -64,6 +73,14 @@ Options:
                            Original comments are omitted when parsing succeeds;
                            a parse error preserves the complete source text.
   --output "<file>"        Write the report to a file instead of standard output.
+  --help, -h               Print the usage to standard output and exit 0, even when
+                           other arguments are present.
+
+Every option except --path and --explain may be given at most once; a repeated
+option is an error. An unknown option, an argument without an option, a missing
+value or an invalid value is an error that names the problem and the allowed
+values (e.g. `--format must be json, markdown or csv (got xml)`); the tool exits
+with code 1 and writes nothing to standard output or to --output.
 
 Examples:
   node "<skill-dir>/scripts/measure.mjs" --path "src/lib.rs"
@@ -72,6 +89,8 @@ Examples:
   node "<skill-dir>/scripts/measure.mjs" --path "scripts/input-files.mjs" --filter "languageFor" --explain
   node "<skill-dir>/scripts/measure.mjs" --path "src/**/*.rs" --filter "telemetry::SelectedHeading::new" --explain
   node "<skill-dir>/scripts/measure.mjs" --path "src/**/*.rs" --exclude "tests" --format markdown
+  node "<skill-dir>/scripts/measure.mjs" --path "src/**/*.rs" --sort cognitive --top 10 --format markdown
+  node "<skill-dir>/scripts/measure.mjs" --path "src/**/*.rs" --exclude "tests" --sort halstead --top 5 --explain
 
 Notes:
 * An outer is a function without an enclosing function.
@@ -85,13 +104,18 @@ Notes:
     list them in `--path`. Rust integration tests under `tests/` take their
     file stem as module (`tests/heading.rs` gives `heading::...`), so
     `--exclude tests` does not match them.
-* `functions_found` counts every outer; `functions_presented` counts those left
-  after `--filter` and `--exclude`. Diagnostics are reported for every analyzed
-  file regardless of either option.
+* The summary counts functions in three steps: `functions_found` counts every
+  outer, `functions_selected` those left after `--filter` and `--exclude`, and
+  `functions_presented` those left after `--top` (the functions listed in the
+  report). Without `--top`, `functions_presented` equals `functions_selected`.
+  Markdown and CSV show `Functions: 10 of 305`, that is presented of found, and
+  add `(42 selected)` when a filter and `--top` both left out functions.
+  Diagnostics are reported for every analyzed file regardless of `--filter`,
+  `--exclude`, `--sort` and `--top`.
 * A `--filter` or `--exclude` pattern that could never match (blank pattern,
   alternative or segment, also after Markdown decoding, e.g. `a.` or `&#32;`)
   or a repeated `--filter` or `--exclude` is an error: exit code 1, no report.
-* CSV begins with three # metadata lines before its header.
+* CSV begins with four # metadata lines (title, summary, version, rules version) before its header.
 * Markdown and CSV show the same summary, both metrics, and Error column.
   Use JSON for full precision, Halstead counts, and diagnostics.
   Use `--explain` to inspect score increments line by line.

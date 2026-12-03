@@ -7,6 +7,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {checkPattern} from '../scripts/public-report.mjs';
 
+const hint = 'Run with --help for usage.\n';
 const cli = fileURLToPath(new URL('../scripts/measure.mjs', import.meta.url));
 const run = (cwd, ...args) => spawnSync(process.execPath, [cli, ...args], {cwd, encoding: 'utf8'});
 const ok = (cwd, ...args) => {
@@ -98,7 +99,7 @@ test('--exclude applies after --filter in every format and in --explain', async 
       assert.match(csv, new RegExp(`^# Files: \\d+ · Functions: ${expected.length} of ${found}$`, 'm'));
       const explain = ok(dir, ...args, '--explain');
       assert.deepEqual(explainNames(explain), expected, args.join(' '));
-      assert.match(explain, new RegExp(`functions found: ${found}; functions presented: ${expected.length};`));
+      assert.match(explain, new RegExp(`functions found: ${found}; functions selected: ${expected.length}; functions presented: ${expected.length};`));
     }
   } finally { await rm(dir, {recursive: true, force: true}); }
 });
@@ -134,7 +135,7 @@ test('empty --filter and --exclude patterns and alternatives are errors without 
         for (const format of ['json', 'markdown', 'csv']) {
           const result = run(dir, '--path', 'src/lib.rs', option, pattern, '--format', format, '--output', 'out.txt');
           assert.equal(result.status, 1, `${option} ${JSON.stringify(pattern)}`);
-          assert.equal(result.stderr, `Invalid ${option}: ${problem}\n`);
+          assert.equal(result.stderr, `Invalid ${option}: ${problem}\n${hint}`);
           assert.equal(result.stdout, '');
         }
       }
@@ -152,11 +153,11 @@ test('--filter and --exclude may each be given once', async () => {
     for (const option of ['--filter', '--exclude']) {
       const result = run(dir, '--path', 'src/lib.rs', option, 'new', option, 'run');
       assert.equal(result.status, 1);
-      assert.equal(result.stderr, `${option} given more than once\n`);
+      assert.equal(result.stderr, `${option} given more than once\n${hint}`);
       assert.equal(result.stdout, '');
     }
-    assert.equal(run(dir, '--path', 'src/lib.rs', '--exclude').stderr, 'Invalid arguments\n');
-    assert.equal(run(dir, '--path', 'src/lib.rs', '--exclude', '--explain').stderr, 'Invalid arguments\n');
+    assert.equal(run(dir, '--path', 'src/lib.rs', '--exclude').stderr, `--exclude needs a value\n${hint}`);
+    assert.equal(run(dir, '--path', 'src/lib.rs', '--exclude', '--explain').stderr, `--exclude needs a value\n${hint}`);
   } finally { await rm(dir, {recursive: true, force: true}); }
 });
 
@@ -173,7 +174,7 @@ test('patterns that could never match are errors; whitespace around alternatives
       for (const [pattern, problem] of Object.entries(cases)) {
         const result = run(dir, '--path', 'src/lib.rs', option, pattern);
         assert.equal(result.status, 1, `${option} ${JSON.stringify(pattern)}`);
-        assert.equal(result.stderr, `Invalid ${option}: ${problem}\n`);
+        assert.equal(result.stderr, `Invalid ${option}: ${problem}\n${hint}`);
         assert.equal(result.stdout, '');
       }
     }

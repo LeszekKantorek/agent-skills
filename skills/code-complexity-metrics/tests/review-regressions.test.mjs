@@ -157,7 +157,7 @@ function selection_value(){1+(a?1:2);}
     assert.equal(result.status,0,result.stderr);
     const report=JSON.parse(result.stdout);
     const expected={'review::chain':2,'review::returned_closure':0,'review::trailing_item':0,'review::constant':2,computed:0,labeled:0,standalone:0,switch_blocks:1,class_value:0,selection_value:1};
-    assert.deepEqual(report.summary,{files:2,functions_found:10,functions_presented:10,function_discovery_complete:true,has_errors:false});
+    assert.deepEqual(report.summary,{files:2,functions_found:10,functions_selected:10,functions_presented:10,function_discovery_complete:true,has_errors:false});
     for(const fn of report.functions) assert.equal(fn.metrics.cognitive_complexity,expected[fn.name],fn.name);
     const written=run(...args,'--output','report.json');
     assert.equal(written.status,0,written.stderr);
@@ -165,7 +165,7 @@ function selection_value(){1+(a?1:2);}
     assert.deepEqual(JSON.parse(await readFile(path.join(dir,'report.json'),'utf8')),report);
     const csv=run(...args,'--format','csv');
     assert.equal(csv.status,0,csv.stderr);
-    const csvRows=csv.stdout.trimEnd().split('\n').slice(4);
+    const csvRows=csv.stdout.trimEnd().split('\n').slice(5);
     assert.deepEqual(csvRows.map(row=>{
       const [name,,cognitive]=row.split(',');
       return [name,Number(cognitive)];
