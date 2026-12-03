@@ -59,7 +59,7 @@ function plausibleDiagnosticRange(r, source, rows) {
 }
 function validDiagnostic(d, fileId, source, rows, owners = null, starts = null) {
   const allowsUnlocated = d && (d.category === 'input' || d.category === 'internal' ||
-    (d.category === 'unsupported' && d.code === 'UNSUPPORTED_LANGUAGE' && source === null && d.owner === null));
+    (d.category === 'unsupported' && d.code === 'unsupported-language' && source === null && d.owner === null));
   return d && typeof d.code === 'string' && typeof d.message === 'string' && ['input','parse','unsupported','internal'].includes(d.category) && d.fileId === fileId && (d.owner === null || (typeof d.owner === 'string' && (!owners || owners.has(d.owner)))) && Array.isArray(d.affectedMetrics) && d.affectedMetrics.every(k=>diagnosticMetrics.has(k)) && typeof d.affectsFunctionDiscovery === 'boolean' && ((d.range === null && allowsUnlocated) || (source !== null && (starts ? exactRange(d.range,source.length,starts) : plausibleDiagnosticRange(d.range,source,rows))));
 }
 // Semantic identity ignores property order at every level, while respecting
@@ -334,7 +334,7 @@ function summarizeHalstead(occurrences) {
 
 function invalidContractDiagnostic(fileId, message) {
   return {
-    code: 'INVALID_ANALYSIS_CONTRACT', category: 'internal', message, fileId,
+    code: 'invalid-analysis-contract', category: 'internal', message, fileId,
     range: null, owner: null, affectedMetrics: [], affectsFunctionDiscovery: true,
   };
 }

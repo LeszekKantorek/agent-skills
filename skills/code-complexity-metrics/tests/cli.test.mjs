@@ -42,10 +42,10 @@ test('CSV format writes filtered metrics and explain still produces Markdown',as
   const r=run(dir,'--path','a,b.js','--format','csv','--filter','process','--output','report.csv');
   assert.equal(r.status,0);assert.equal(r.stdout,'');
   const csv=await readFile(path.join(dir,'report.csv'),'utf8');
-  assert.match(csv,/^# Code Complexity Metrics\n# Files: 1 · Functions: 1 of 2\n/);
+  assert.match(csv,/^# Code Complexity Metrics\n# Files: 1 · Functions: 1 of 2 · Function discovery: complete · Analysis errors: no\n/);
   assert.match(csv,/Name,Location,End Line,Cognitive,Halstead Volume,Error\nprocess,"a,b\.js:1:1",1,0,2\.00,None\n$/);
   const explained=run(dir,'--path','a,b.js','--format','csv','--explain');
-  assert.equal(explained.status,0);assert.match(explained.stdout,/Files: 1; functions found: 2; functions selected: 2; functions presented: 2;/);assert.match(explained.stdout,/```javascript/);
+  assert.equal(explained.status,0);assert.match(explained.stdout,/^Files: 1 · Functions: 2 · Function discovery: complete · Analysis errors: no$/m);assert.match(explained.stdout,/```javascript/);
  } finally {await rm(dir,{recursive:true,force:true})}
 });
 test('explain increments sum to reported metrics, including operator lines',async()=>{
@@ -125,10 +125,10 @@ test('empty input and malformed arguments use expected exit codes',()=>{
  const empty=run(os.tmpdir());assert.equal(empty.status,0);assert.deepEqual(JSON.parse(empty.stdout).summary,{files:0,functions_found:0,functions_selected:0,functions_presented:0,function_discovery_complete:true,has_errors:false});
  const csv=run(os.tmpdir(),'--format','csv');
  assert.equal(csv.status,0,csv.stderr);
- assert.deepEqual(csv.stdout.split('\n').slice(1),['# Files: 0 · Functions: 0','# Version: 20261122.0.0','# Rules version: 3.5','Name,Location,End Line,Cognitive,Halstead Volume,Error','']);
+ assert.deepEqual(csv.stdout.split('\n').slice(1),['# Files: 0 · Functions: 0 · Function discovery: complete · Analysis errors: no','# Version: 20261122.0.0','# Rules version: 3.6','Name,Location,End Line,Cognitive,Halstead Volume,Error','']);
  const md=run(os.tmpdir(),'--format','markdown');
  assert.equal(md.status,0,md.stderr);
- assert.match(md.stdout,/^Files: 0 · Functions: 0$/m);
+ assert.match(md.stdout,/^Files: 0 · Functions: 0 · Function discovery: complete · Analysis errors: no$/m);
  assert.match(md.stdout,/^\| Name \| Location \| Cognitive \| Halstead Volume \| Error \|$/m);
 });
 test('missing literal file aborts publication alongside valid files',async()=>{
@@ -171,7 +171,7 @@ test('UC-09/16 JSON and Markdown present the same selected names and totals',asy
   assert.equal(json.status,0);assert.equal(md.status,0);const report=JSON.parse(json.stdout);
   assert.deepEqual(report.summary,{files:1,functions_found:3,functions_selected:2,functions_presented:2,function_discovery_complete:true,has_errors:false});
   assert.deepEqual(report.functions.map(f=>f.name),['process','save']);
-  assert.match(md.stdout,/^Files: 1 · Functions: 2 of 3$/m);
+  assert.match(md.stdout,/^Files: 1 · Functions: 2 of 3 · Function discovery: complete · Analysis errors: no$/m);
   assert.match(md.stdout,/^\| Name \| Location \| Cognitive \| Halstead Volume \| Error \|$/m);
   assert.match(md.stdout,/^\| process \| a\.js:1:1 \| 0 \| 2\.00 \| None \|$/m);
   assert.match(md.stdout,/^\| save \| a\.js:[^|]+\| 0 \| 0\.00 \| None \|$/m);

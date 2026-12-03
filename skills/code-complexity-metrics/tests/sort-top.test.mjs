@@ -132,7 +132,7 @@ test('Markdown, CSV and --explain state found, selected and presented', withProj
   const args = [...js, '--path', 'src/lib.rs', '--exclude', 'tests', '--sort', 'cognitive', '--top', '3'];
   assert.match(output(dir, ...args, '--format', 'markdown'), /^Files: 3 · Functions: 3 of 10 \(8 selected\) · /m);
   assert.match(output(dir, ...args, '--format', 'csv'), /^# Files: 3 · Functions: 3 of 10 \(8 selected\) · /m);
-  assert.match(output(dir, ...args, '--explain'), /^Files: 3; functions found: 10; functions selected: 8; functions presented: 3; /m);
+  assert.match(output(dir, ...args, '--explain'), /^Files: 3 · Functions: 3 of 10 \(8 selected\) · /m);
   // Only one limiting step: no parenthesis.
   assert.match(output(dir, ...js, '--top', '3', '--format', 'markdown'), /^Files: 2 · Functions: 3 of 7 · /m);
   assert.match(output(dir, ...js, '--filter', 'high|mid', '--format', 'markdown'), /^Files: 2 · Functions: 2 of 7 · /m);

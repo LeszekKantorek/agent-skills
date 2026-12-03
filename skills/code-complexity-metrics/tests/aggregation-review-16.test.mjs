@@ -17,7 +17,7 @@ test('R16-01 unsupported nested syntax does not imply missing outer',async()=>{
 test('R16-02 reject wrong row or UTF-16 column atomically, including diagnostic ranges',async()=>{
  const source='function f(){\r\n work();\r\n}', ok=await file('function good(){a();}','javascript','C:/good.js');
  for(const mutate of [n=>{n.startPosition.row=0;n.endPosition.row=0},n=>{n.startPosition.column++;n.endPosition.column++}]) {
-  const f=await file(source), call=all(f.analysis.tree).find(n=>n.type==='call_expression');assert.deepEqual(call.startPosition,{row:1,column:1});mutate(call);const r=aggregate([f,ok]);assert.equal(r.files[0].analyzed,false);assert.equal(r.presentation.has(f.fileId),false);assert.equal(r.functions.length,1);assert.deepEqual(r.functions[0].metrics,score());assert.ok(r.diagnostics.some(d=>d.code==='INVALID_ANALYSIS_CONTRACT'));
+  const f=await file(source), call=all(f.analysis.tree).find(n=>n.type==='call_expression');assert.deepEqual(call.startPosition,{row:1,column:1});mutate(call);const r=aggregate([f,ok]);assert.equal(r.files[0].analyzed,false);assert.equal(r.presentation.has(f.fileId),false);assert.equal(r.functions.length,1);assert.deepEqual(r.functions[0].metrics,score());assert.ok(r.diagnostics.some(d=>d.code==='invalid-analysis-contract'));
  }
  const f=await file(source), r=aggregate([f]);assert.equal(r.functions[0].byRow.size,0);
  const d=await file('function f(){\r\n let x = = 1;\r\n}');d.analysis.diagnostics[0].range.startPosition.column++;assert.equal(aggregate([d,ok]).files[0].analyzed,false);

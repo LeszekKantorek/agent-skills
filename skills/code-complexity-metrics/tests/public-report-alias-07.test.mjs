@@ -10,7 +10,7 @@ test('dangling input links and directory links cannot become partial report dest
   await writeFile(good,'function good(){}');
   try { await symlink('gap.js',alias,'file'); } catch(e) { if(['EPERM','EACCES'].includes(e.code)) { t.skip('symbolic links unavailable'); return; } throw e; }
   const run=(input,output)=>spawnSync(process.execPath,[cli,'--path',good,'--path',input,'--output',output],{encoding:'utf8'});
-  let r=run(alias,target); assert.equal(r.status,1); assert.match(r.stderr,/READ_ERROR/); assert.match(r.stderr,/aliases an input/); await assert.rejects(readFile(target),{code:'ENOENT'});
+  let r=run(alias,target); assert.equal(r.status,1); assert.match(r.stderr,/read-error/); assert.match(r.stderr,/aliases an input/); await assert.rejects(readFile(target),{code:'ENOENT'});
   const {mkdir}=await import('node:fs/promises'); await mkdir(path.join(dir,'real')); await symlink('real',path.join(dir,'linked'),'dir');
   await symlink('../gap.js',path.join(dir,'real','nested.js'),'file');
   r=run(path.join(dir,'linked','nested.js'),target); assert.equal(r.status,1); assert.match(r.stderr,/aliases an input/); await assert.rejects(readFile(target),{code:'ENOENT'});

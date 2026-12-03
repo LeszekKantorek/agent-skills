@@ -44,11 +44,14 @@ Patterns (--filter, --exclude):
 
 Output formats:
   json      Full report: summary, files, functions with Halstead counts, and
-            diagnostics. Raw values; a location is file:line:column and
-            end_line is the last line of the function.
+            diagnostics, all keys in snake_case. Raw values; a location is
+            file:line:column and end_line is the last line of the function.
+            A diagnostic is {code, message, name, location, end_line}.
   markdown  Summary and a table of functions.
   csv       Metadata lines starting with #, then one row per function with
             its End Line.
+  Markdown, csv and --explain begin with the same summary line (files,
+  functions presented of found, function discovery, analysis errors).
   Every format shows the version and the rules version. Functions are in file
   order unless --sort is given; --sort and --top apply to every format and to
   --explain. Diagnostics are not affected by --filter, --exclude, --sort or
@@ -207,9 +210,9 @@ async function analyzeFile(file) {
     try {
       const info = await stat(file);
       if (!info.isFile()) throw Error('Input is not a regular file');
-      return { fileId, source: null, analysis: null, diagnostics: [diagnostic('UNSUPPORTED_LANGUAGE', 'unsupported', 'Unsupported language', fileId)] };
+      return { fileId, source: null, analysis: null, diagnostics: [diagnostic('unsupported-language', 'unsupported', 'Unsupported language', fileId)] };
     } catch (error) {
-      return { fileId, source: null, analysis: null, diagnostics: [diagnostic('READ_ERROR', 'input', error.message, fileId)] };
+      return { fileId, source: null, analysis: null, diagnostics: [diagnostic('read-error', 'input', error.message, fileId)] };
     }
   }
   let source, parsed;
@@ -220,7 +223,7 @@ async function analyzeFile(file) {
     return { fileId, source: { fileId, source }, analysis, diagnostics: [] };
   } catch (error) {
     return { fileId, source: source === undefined ? null : { fileId, source }, analysis: null,
-      diagnostics: [diagnostic(source === undefined ? 'READ_ERROR' : 'ANALYSIS_ERROR', source === undefined ? 'input' : 'internal', error.message, fileId)] };
+      diagnostics: [diagnostic(source === undefined ? 'read-error' : 'analysis-error', source === undefined ? 'input' : 'internal', error.message, fileId)] };
   } finally { parsed?.dispose(); }
 }
 
@@ -232,11 +235,11 @@ async function main() {
   const files = await inputFiles(options.paths, cwd, inputErrors);
   const results = [];
   for (const file of files) results.push(await analyzeFile(file));
-  const globals = inputErrors.map(error => diagnostic('INPUT_GLOB_ERROR', 'input', `${error.file}: ${error.message}`));
+  const globals = inputErrors.map(error => diagnostic('input-glob-error', 'input', `${error.file}: ${error.message}`));
   const aggregateResult = aggregate(results, globals);
   const hasInputFailure = aggregateResult.diagnostics.some(d => d.category === 'input' || d.category === 'internal');
   const usableInput = aggregateResult.files.some(file => file.analyzed ||
-    aggregateResult.diagnostics.some(d => d.fileId === file.fileId && d.code === 'UNSUPPORTED_LANGUAGE'));
+    aggregateResult.diagnostics.some(d => d.fileId === file.fileId && d.code === 'unsupported-language'));
   const canPublish = !hasInputFailure || usableInput;
   const { report, selected } = makeReport(aggregateResult, options.filter, options.exclude, { sort: options.sort, top: options.top });
   const globalErrors = aggregateResult.diagnostics.filter(d => d.fileId === null).map(globalDiagnosticText);

@@ -61,12 +61,15 @@ test('every format encodes the same raw values once for its own syntax', () => {
   assert.equal(json.functions[0].name, expectedName);
   assert.deepEqual(json.functions[0].metrics, { cognitive_complexity: 2, halstead_volume: 0 });
   assert.equal(json.functions[0].end_line, 3);
-  assert.equal(json.diagnostics[0].error, 'E\n\\n: "|`<&\t\x01');
+  assert.deepEqual([json.diagnostics[0].code, json.diagnostics[0].message], ['E\n\\n', '"|`<&\t\x01']);
   assert.equal(json.diagnostics[0].name, expectedName);
-  assert.equal(json.files[0].fileId, aggregate.files[0].fileId);
-  assert.match(json.files[0].fileId, /a\n\\n\t\x01\|,`&\.js$/);
+  // A file entry holds the path in the form of a location, and no internal field.
+  assert.deepEqual(Object.keys(json.files[0]), ['path', 'analyzed', 'function_discovery_complete']);
+  assert.ok(json.functions[0].location.startsWith(`${json.files[0].path}:`));
+  // The name holds a backslash, which Windows reads as a separator and shows as a slash.
+  assert.match(json.files[0].path, /^a\n[\\/]n\t\x01\|,`&\.js$/);
   const text = JSON.stringify(prepared.report);
-  assert.ok(text.includes('a\\n\\\\n\\t\\u0001|,`&.js'), 'the path is escaped once, as JSON');
+  assert.match(text, /a\\n(?:\\\\|\/)n\\t\\u0001\|,`&\.js/, 'the path is escaped once, as JSON');
   const md = markdown(prepared.report, prepared.selected, aggregate);
   // A control character would break the row or heading: Markdown writes numeric references instead.
   assert.doesNotMatch(md.replace(/\n/g, ''), controlCharacters);
@@ -89,7 +92,7 @@ test('every format encodes the same raw values once for its own syntax', () => {
   // A terminal gets one line per diagnostic: control characters are escaped, backslashes are not doubled.
   const lines = diagnosticText(prepared.report);
   assert.doesNotMatch(lines, terminalControls);
-  assert.equal(lines, escapeControls(`${json.diagnostics[0].location}: ${json.diagnostics[0].error} (${expectedName})`));
+  assert.equal(lines, escapeControls(`${json.diagnostics[0].location}: ${json.diagnostics[0].code}: ${json.diagnostics[0].message} (${expectedName})`));
   assert.ok(lines.includes('E\\n\\n: "|`<&\\t\\u0001 (  a\\n\\n\\r\\t\\u0000\\u007F\\u0085\\u2028\\u2029|,"`<&amp;  )'));
   assert.equal(markdown(prepared.report, prepared.selected, aggregate), md);
   assert.deepEqual(csvRecords(csv(prepared.report)), records);
@@ -146,12 +149,12 @@ test('diagnostic paths cannot begin a nested Markdown block', () => {
     assert.doesNotMatch(line, /^- (?:[-+*] |\d+[.)] )/);
   }
 });
-test('diagnostics sort by path, raw error, name and retain duplicates', () => {
+test('diagnostics sort by path, raw code and message, name and retain duplicates', () => {
   const base = fixture('z');
   const diagnostics = ['\n', '\\n', '\n'].map(message => ({ owner: 'id', code: '', message, category: 'parse' }));
   const result = makeReport({ ...base, diagnostics });
   // Raw text sorts by code unit: a line feed sorts before a backslash.
-  assert.deepEqual(result.report.diagnostics.map(d => d.error), ['\n', '\n', '\\n']);
+  assert.deepEqual(result.report.diagnostics.map(d => d.message), ['\n', '\n', '\\n']);
   const first = { ...base.functions[0], id: 'first', name: '\n', fileId: 'x\n' };
   const second = { ...base.functions[0], id: 'second', name: '\\n', fileId: 'x\\n' };
   const ds = [first, second].map(f => ({ owner: f.id, code: 'same', message: '', category: 'parse' }));
@@ -167,8 +170,8 @@ test('control characters stay raw in JSON and CSV, become references in Markdown
   input.diagnostics.push({ owner: 'id', code: 'fatal\n\\n', message: controls, category: 'internal' });
   const {report, selected} = makeReport(input);
   assert.equal(report.functions[0].name, controls);
-  const d = report.diagnostics.find(d => d.error.startsWith('fatal'));
-  assert.equal(d.error, 'fatal\n\\n: ' + controls);
+  const d = report.diagnostics.find(d => d.code.startsWith('fatal'));
+  assert.deepEqual([d.code, d.message], ['fatal\n\\n', controls]);
   assert.equal(d.name, controls);
   // JSON text escapes every control character itself.
   assert.doesNotMatch(json(report).replaceAll('\n', ''), controlCharacters);
@@ -182,7 +185,7 @@ test('control characters stay raw in JSON and CSV, become references in Markdown
   const explain = markdown(report, selected, input, true);
   assert.doesNotMatch(explain.replace(/[\r\n]/g, ''), /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/);
   const item = explain.split('\n').find(line => line.startsWith('- ') && line.includes('fatal'));
-  assert.equal(mdCells(`| ${item.slice(2)} |`)[0], `${d.location}: ${d.error} (${controls})`);
+  assert.equal(mdCells(`| ${item.slice(2)} |`)[0], `${d.location}: ${d.code}: ${d.message} (${controls})`);
   // A terminal: one line per diagnostic, backslashes untouched.
   const text = diagnosticText(report);
   assert.equal(text.split('\n').length, report.diagnostics.length);
@@ -196,7 +199,7 @@ test('ownerless file diagnostics have the raw path as location and no end_line',
   input.diagnostics = [{fileId, owner: null, code: 'E', message: 'bad', category: 'parse'}];
   input.sources.set(fileId, {source: '😺\r\n\t1'});
   const {report, selected} = makeReport(input, 'missing');
-  assert.deepEqual(report.diagnostics, [{error: 'E: bad', name: null, location: fileId, end_line: null}]);
+  assert.deepEqual(report.diagnostics, [{code: 'E', message: 'bad', name: null, location: fileId, end_line: null}]);
   assert.ok(markdown(report, selected, input, true).includes('- file&#9;\\\\literal&#10;.js: E: bad'));
   assert.equal(diagnosticText(report), 'file\\t\\literal\\n.js: E: bad');
 });

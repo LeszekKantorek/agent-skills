@@ -13,7 +13,7 @@ test('R06-01 semantic merge retains multiplicity and distinct owners',async()=>{
 });
 test('R06-02 malformed diagnostics reject only their file',async()=>{
  for(const mutate of [f=>delete f.analysis.diagnostics[0].affectedMetrics,f=>f.analysis.diagnostics={},f=>f.analysis.diagnostics[0].owner='missing',f=>f.analysis.diagnostics[0].fileId='C:/other.js']) {
-  const f=await file(), ok=await file('function good(){a();}','javascript','C:/ok.js');f.diagnostics=[diag(f.fileId,null)];f.analysis.diagnostics=[diag(f.fileId,f.analysis.functions[0].id)];mutate(f);const r=aggregate([f,ok]);assert.equal(r.files[0].analyzed,false);assert.equal(r.functions.length,1);assert.equal(r.functions[0].name,'good');assert.deepEqual(r.functions[0].metrics,score());assert.ok(r.diagnostics.some(d=>d.code==='INVALID_ANALYSIS_CONTRACT'));assert.ok(r.diagnostics.some(d=>d.code==='X' && d.owner===null));
+  const f=await file(), ok=await file('function good(){a();}','javascript','C:/ok.js');f.diagnostics=[diag(f.fileId,null)];f.analysis.diagnostics=[diag(f.fileId,f.analysis.functions[0].id)];mutate(f);const r=aggregate([f,ok]);assert.equal(r.files[0].analyzed,false);assert.equal(r.functions.length,1);assert.equal(r.functions[0].name,'good');assert.deepEqual(r.functions[0].metrics,score());assert.ok(r.diagnostics.some(d=>d.code==='invalid-analysis-contract'));assert.ok(r.diagnostics.some(d=>d.code==='X' && d.owner===null));
  }
  const f=await file();f.analysis=null;const r=aggregate([f]);assert.equal(r.files[0].analyzed,false);assert.equal(r.diagnostics[0].category,'internal');
 });

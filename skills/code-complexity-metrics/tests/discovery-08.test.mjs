@@ -19,7 +19,7 @@ test('E08 module macro discovery and independent outer survive every format and 
   assert.equal(report.functions[0].metrics.cognitive_complexity,0);
   assert.equal(report.diagnostics.length,1);
   const d=report.diagnostics[0];
-  assert.match(d.error,/^rust-unsupported-macro-arguments:/);assert.equal(d.name,null);assert.equal(d.location,'input.rs:1:1');assert.equal(d.end_line,1);
+  assert.equal(d.code,'rust-unsupported-macro-arguments');assert.match(d.message,/\S/);assert.equal(d.name,null);assert.equal(d.location,'input.rs:1:1');assert.equal(d.end_line,1);
   for(const args of [[],['--filter','none']]) for(const format of ['json','markdown','csv','explain']) {
    const r=run(...args,...(format==='explain'?['--explain']:['--format',format]));
    assert.equal(r.status,1,`${format} ${args}`);

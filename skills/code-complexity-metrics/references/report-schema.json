@@ -6,7 +6,27 @@
     "sourceLocation": {
       "type": "string",
       "pattern": "^[\\s\\S]+:[1-9][0-9]*:[1-9][0-9]*(?![\\s\\S])",
-      "description": "file:line:column, the raw path of the file and the 1-based start of the function; read the two numbers from the right."
+      "description": "file:line:column: the path as in files[].path, then the 1-based line and column of the start of the function; read the two numbers from the right."
+    },
+    "errorInfo": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[a-z]+(-[a-z0-9]+)*$",
+          "description": "Stable identifier of the problem in lowercase kebab-case, e.g. javascript-parse-error or unsupported-language."
+        },
+        "message": {
+          "type": "string",
+          "description": "Readable explanation. Text for people, shown as `code: message` in Markdown, CSV and on standard error."
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "additionalProperties": false
     }
   },
   "properties": {
@@ -15,7 +35,7 @@
       "description": "Version of the application that produced the report."
     },
     "rules_version": {
-      "const": "3.5",
+      "const": "3.6",
       "description": "Version of the scoring rules the metrics follow (SKILL.md and scripts/rules/)."
     },
     "summary": {
@@ -23,7 +43,8 @@
       "properties": {
         "files": {
           "type": "integer",
-          "minimum": 0
+          "minimum": 0,
+          "description": "Every input file after expanding --path, analyzed or failed; not changed by --filter, --exclude, --sort or --top."
         },
         "functions_found": {
           "type": "integer",
@@ -41,10 +62,12 @@
           "description": "Functions in the report: those selected, limited by --top; at most functions_selected."
         },
         "function_discovery_complete": {
-          "type": "boolean"
+          "type": "boolean",
+          "description": "True when every file was analyzed and no diagnostic says that functions may be missing."
         },
         "has_errors": {
-          "type": "boolean"
+          "type": "boolean",
+          "description": "True when any diagnostic exists, including global ones that are not listed in diagnostics; the CLI then exits with 1."
         }
       },
       "required": [
@@ -55,29 +78,33 @@
         "function_discovery_complete",
         "has_errors"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "description": "Counts for the whole run. The same numbers head the Markdown, --explain and CSV output."
     },
     "files": {
       "type": "array",
+      "description": "One entry per input file, sorted by path (UTF-16 code units); functions follow the same file order.",
       "items": {
         "type": "object",
         "properties": {
-          "fileId": {
+          "path": {
             "type": "string",
-            "pattern": "^(?:[A-Za-z]:[\\\\/]|/|\\\\\\\\)[\\s\\S]*(?![\\s\\S])",
-            "description": "Absolute input path, raw: a Windows path has single backslashes once the JSON is parsed."
+            "minLength": 1,
+            "description": "The file, relative to the working directory when possible, with forward slashes: the same form as the path in a location. Raw, with no escaping."
           },
           "analyzed": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "False when the file could not be read, parsed or analyzed (see diagnostics)."
           },
-          "functionDiscoveryComplete": {
-            "type": "boolean"
+          "function_discovery_complete": {
+            "type": "boolean",
+            "description": "False when functions of this file may be missing from the report."
           }
         },
         "required": [
-          "fileId",
+          "path",
           "analyzed",
-          "functionDiscoveryComplete"
+          "function_discovery_complete"
         ],
         "additionalProperties": false
       }
@@ -92,7 +119,9 @@
             "minLength": 1,
             "description": "Qualified name, e.g. telemetry::SelectedHeading::new, <Heading as Display>::fmt, Worker.get size or Worker.(anonymous@9:3). Anonymous functions are (anonymous@line:column)."
           },
-          "location": {"$ref": "#/$defs/sourceLocation"},
+          "location": {
+            "$ref": "#/$defs/sourceLocation"
+          },
           "end_line": {
             "type": "integer",
             "minimum": 1,
@@ -161,10 +190,15 @@
             "description": "Null when the function has an error."
           },
           "error": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "anyOf": [
+              {
+                "$ref": "#/$defs/errorInfo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The first relevant diagnostic of the function, as {code, message}; null when the function has none. The metrics of a function with an error are null."
           }
         },
         "required": [
@@ -200,7 +234,7 @@
           {
             "properties": {
               "error": {
-                "type": "string"
+                "type": "object"
               },
               "metrics": {
                 "properties": {
@@ -225,8 +259,15 @@
       "items": {
         "type": "object",
         "properties": {
-          "error": {
-            "type": "string"
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[a-z]+(-[a-z0-9]+)*$",
+            "description": "Stable identifier of the problem in lowercase kebab-case, e.g. javascript-parse-error."
+          },
+          "message": {
+            "type": "string",
+            "description": "Readable explanation of the problem."
           },
           "name": {
             "type": [
@@ -250,7 +291,8 @@
           }
         },
         "required": [
-          "error",
+          "code",
+          "message",
           "name",
           "location",
           "end_line"
@@ -279,7 +321,8 @@
             }
           }
         ]
-      }
+      },
+      "description": "Every located diagnostic of the analyzed files, regardless of --filter, --exclude, --sort and --top. A diagnostic without a file (an invalid glob) is on standard error only."
     }
   },
   "required": [

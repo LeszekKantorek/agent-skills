@@ -265,6 +265,6 @@ test('aggregation rejects out-of-range, unowned and altered Halstead occurrences
     edit(file.analysis.halsteadOccurrences[0]);
     const result = aggregate([file]);
     assert.deepEqual(result.functions, []);
-    assert.deepEqual(result.diagnostics.map(d => d.code), ['INVALID_ANALYSIS_CONTRACT']);
+    assert.deepEqual(result.diagnostics.map(d => d.code), ['invalid-analysis-contract']);
   }
 });

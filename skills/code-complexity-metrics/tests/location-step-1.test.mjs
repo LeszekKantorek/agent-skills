@@ -100,7 +100,7 @@ test('CLI distinguishes missing namespaced files from namespaced globs', { skip:
       if (target === 'existing.json') await writeFile(path.join(dir, target), 'old report');
       for (const inputs of [['--path', missing], ['--path', 'f.js', '--path', missing]]) {
         const result = run([...inputs, '--output', target]);
-        assert.equal(result.status, 1); assert.equal(result.stdout, ''); assert.match(result.stderr, /READ_ERROR/);
+        assert.equal(result.status, 1); assert.equal(result.stdout, ''); assert.match(result.stderr, /read-error/);
         if (inputs.length > 2) assert.equal(JSON.parse(await readFile(path.join(dir, target), 'utf8')).functions[0].name,'f');
         else if (target === 'existing.json') assert.equal(await readFile(path.join(dir, target), 'utf8'), 'old report');
         else await assert.rejects(readFile(path.join(dir, target)), { code: 'ENOENT' });

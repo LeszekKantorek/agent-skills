@@ -9,7 +9,7 @@ description: Measure and explain control flow and implementation size for Rust a
 
 The [generic metric rules](scripts/rules/generic-metric-rules.md) define Cognitive Complexity and Halstead Volume. Read them with the [Rust mappings](scripts/rules/rust-metric-rules.md) or [JavaScript mappings](scripts/rules/javascript-metric-rules.md) when interpreting results.
 
-Rules version: **3.5**. Recognized Rust macro arguments contribute recursively. Unsupported syntax produces diagnostics.
+Rules version: **3.6**. Recognized Rust macro arguments contribute recursively. Unsupported syntax produces diagnostics.
 
 Reports record the application version and the rules version (JSON `version` and `rules_version`, and a `Version:` and a `Rules version:` header line in Markdown, CSV and `--explain`). The rules version changes with every change of the scoring rules or of the report format.
 Derive new combinations from shared rules. Request a new rule for a genuine classification gap or conflict.
@@ -106,22 +106,38 @@ Notes:
     list them in `--path`. Rust integration tests under `tests/` take their
     file stem as module (`tests/heading.rs` gives `heading::...`), so
     `--exclude tests` does not match them.
+* `summary.files` (`Files` in the header) counts every input file after expanding `--path`,
+  analyzed or failed. `--filter`, `--exclude`, `--sort` and `--top` do not change it.
 * The summary counts functions in three steps: `functions_found` counts every
   outer, `functions_selected` those left after `--filter` and `--exclude`, and
   `functions_presented` those left after `--top` (the functions listed in the
   report). Without `--top`, `functions_presented` equals `functions_selected`.
-  Markdown and CSV show `Functions: 10 of 305`, that is presented of found, and
-  add `(42 selected)` when a filter and `--top` both left out functions.
+  The summary line is the same in the Markdown table, in `--explain` and in the
+  CSV metadata, and is built from the JSON `summary`:
+  `Files: 34 · Functions: 10 of 491 (22 selected) · Function discovery: complete · Analysis errors: no`.
+  `Functions` is presented of found (just the count when equal) and adds
+  `(22 selected)` when a filter and `--top` both left out functions; discovery is
+  `complete` or `incomplete`; analysis errors are `yes` when any diagnostic exists,
+  else `no`. `Version:` and `Rules version:` follow it as separate lines.
   Diagnostics are reported for every analyzed file regardless of `--filter`,
   `--exclude`, `--sort` and `--top`.
 * A `--filter` or `--exclude` pattern that could never match (blank pattern,
   alternative or segment, also after Markdown decoding, e.g. `a.` or `&#32;`)
   or a repeated `--filter` or `--exclude` is an error: exit code 1, no report.
 * CSV is plain RFC 4180 and holds raw values, so a name with a line break or a control character (rare: only JavaScript keys with such escapes) appears raw inside a quoted field; use JSON for such names.
-* CSV begins with four # metadata lines (title, summary, version, rules version) before its header.
+* CSV begins with four # metadata lines (title, summary, version, rules version) before its header; the
+  summary and version lines are those of the Markdown header.
 * Markdown and CSV show the same summary, both metrics, and Error column.
   Use JSON for full precision, Halstead counts, and diagnostics.
   Use `--explain` to inspect score increments line by line.
+* All JSON keys are snake_case. The report has `version`, `rules_version`, `summary`, `files`,
+  `functions` and `diagnostics`. `files` has one entry per file, `{path, analyzed,
+  function_discovery_complete}`. Entries are sorted by `path` (UTF-16 code units, the same on
+  every platform) and `functions` follow the same file order, then source position. `path` is
+  written like the path in a location (relative to the working directory when possible, forward
+  slashes), so the two can be joined;
+  `analyzed` is false for a file that could not be read or analyzed, and
+  `function_discovery_complete` is false when functions of that file may be missing.
 * Function records contain `name`, `location`, `end_line`, `metrics`, `halstead_counts`, and `error`.
   `name` is the qualified name. Every format shows the same name with its own
   encoding (JSON and CSV hold the raw name: JSON escapes it as JSON text and CSV quotes
@@ -140,7 +156,11 @@ Notes:
   `file:line:column`, the start of the function; read the two numeric fields from the right.
   Each function also has `end_line`, its last line (the line of the location for a
   one-line function): a JSON field and the CSV column `End Line`; Markdown does not show
-  it. JSON values are raw: a Windows `fileId` has single backslashes once the JSON is parsed.
+  it. JSON values are raw, with no escaping other than JSON's own.
+  The `error` of a function is `null`, or `{code, message}` of its first relevant diagnostic.
+  A diagnostic is `{code, message, name, location, end_line}`: `code` is a stable identifier
+  such as `javascript-parse-error` and `message` the explanation. Markdown, CSV and standard
+  error show them as `code: message` (standard error as `location: code: message (name)`).
   A diagnostic names the function that owns it but is located at the error itself
   (the syntax error, or the macro invocation), not at the start of the function. Its
   `end_line` is the last line of that error. A diagnostic that concerns a whole file, such
@@ -155,8 +175,8 @@ Notes:
 * A function with an error has unknown metrics, because the physical lines covered by a
   diagnostic cannot be scored: `cognitive_complexity`, `halstead_volume` and
   `halstead_counts` are `null` in JSON, an empty field in CSV and "—" in Markdown.
-  `Error` identifies the first relevant diagnostic. Markdown and CSV show `None` when a
-  function has no relevant error. JSON uses `null`. A function without an error keeps its
+  `Error` identifies the first relevant diagnostic as `code: message`. Markdown and CSV show
+  `None` when a function has no relevant error. JSON uses `null`. A function without an error keeps its
   numbers even when another function in the same file has one.
   Discovery completeness remains a separate field.
 

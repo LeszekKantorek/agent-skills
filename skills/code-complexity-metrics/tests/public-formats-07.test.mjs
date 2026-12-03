@@ -8,11 +8,11 @@ test('empty explain prints only the report header and metadata', () => {
   assert.equal(result.stdout, [
     '# Code Complexity Metrics',
     '',
-    'Files: 0; functions found: 0; functions selected: 0; functions presented: 0; function discovery complete: true; has errors: false',
+    'Files: 0 · Functions: 0 · Function discovery: complete · Analysis errors: no',
     '',
     'Version: 20261122.0.0',
     '',
-    'Rules version: 3.5',
+    'Rules version: 3.6',
     '',
     '',
   ].join('\n'));
@@ -98,7 +98,7 @@ test('JSON, CSV, Markdown and explain agree on metrics for Rust and JavaScript',
     const mdCells = line => line.split('|').slice(1, -1).map(cell => cell.trim());
     assert.deepEqual(csvLines[4].split(','), csvColumns);
     assert.deepEqual(mdCells(mdLines[0]), columns);
-    const summary = 'Files: 2 · Functions: 6 of 12';
+    const summary = 'Files: 2 · Functions: 6 of 12 · Function discovery: complete · Analysis errors: no';
     assert.equal(md.stdout.split('\n')[2], summary);
     assert.equal(csvLines[1], '# ' + summary);
     const sections = explain.stdout.split(/^## /m).slice(1);
@@ -185,7 +185,7 @@ test('ownerless errors remain visible with no records in all formats', async () 
     for (const format of ['json', 'markdown', 'csv']) {
       const result = run(dir, '--path', 'input.xyz', '--filter', 'none', '--format', format);
       assert.equal(result.status, 1);
-      assert.match(result.stderr, /UNSUPPORTED_LANGUAGE/);
+      assert.match(result.stderr, /unsupported-language/);
       if (format === 'json') {
         const report = JSON.parse(result.stdout);
         assert.deepEqual(report.functions, []);
@@ -247,6 +247,6 @@ test('filtering a nested name keeps diagnostics on its outer function', async ()
     assert.equal(report.diagnostics[0].name, 'outer');
     assert.equal(report.diagnostics[0].location, 'nested.js:1:45');
     assert.equal(report.diagnostics[0].end_line, 1);
-    assert.match(report.diagnostics[0].error, /^javascript-unsupported-syntax:/);
+    assert.equal(report.diagnostics[0].code, 'javascript-unsupported-syntax');
   } finally { await rm(dir, {recursive:true, force:true}); }
 });

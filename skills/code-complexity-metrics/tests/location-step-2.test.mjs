@@ -19,15 +19,15 @@ test('projects and sorts diagnostics numerically before filtering, with end line
   assert.deepEqual(report.functions, []);
   assert.deepEqual(Object.keys(makeReport(input).report.functions[0]), ['name','location','end_line','metrics','halstead_counts','error']);
   assert.deepEqual(report.diagnostics, [
-    { error:'file: problem',name:null,location:'a.js',end_line:null },
-    { error:'a: problem',name:'short',location:'a.js:2:2',end_line:2 },
-    { error:'b: problem',name:'short',location:'a.js:2:2',end_line:2 },
-    { error:'x: problem',name:'two',location:'a.js:2:10',end_line:2 },
-    { error:'z: problem',name:'ten',location:'a.js:10:1',end_line:10 },
-    { error:'missing: problem',name:null,location:'b.js',end_line:null },
+    { code:'file',message:'problem',name:null,location:'a.js',end_line:null },
+    { code:'a',message:'problem',name:'short',location:'a.js:2:2',end_line:2 },
+    { code:'b',message:'problem',name:'short',location:'a.js:2:2',end_line:2 },
+    { code:'x',message:'problem',name:'two',location:'a.js:2:10',end_line:2 },
+    { code:'z',message:'problem',name:'ten',location:'a.js:10:1',end_line:10 },
+    { code:'missing',message:'problem',name:null,location:'b.js',end_line:null },
   ]);
   assert.deepEqual(makeReport({ ...input, diagnostics: [...diagnostics].reverse(), functions: [...functions].reverse() }, 'no-match').report, report);
-  const mixed = [...diagnostics, { ...diag(null,'READ_ERROR'), category:'input' }, { ...diag(null,'GLOBAL',null), category:'internal' }];
+  const mixed = [...diagnostics, { ...diag(null,'read-error'), category:'input' }, { ...diag(null,'GLOBAL',null), category:'internal' }];
   assert.equal(makeReport({ ...input, diagnostics: mixed }, 'no-match').report.diagnostics.length,7);
 });
 test('computes each outer location once even for multiple filtered diagnostics', () => {
@@ -47,12 +47,12 @@ test('breaks diagnostic ties by numeric end line, then name, with the file-level
  const diagnostics = [diag(null,'same'), diag('z','same'), diag('a','same'), diag('n','same'), diag('s','same'), diag('t','same')];
  const input = { functions, diagnostics, sources: new Map(), files: [], hasErrors: true, functionDiscoveryComplete: false };
  const expected = [
-  { error:'same: problem', name:null, location:'a.js', end_line:null },
-  { error:'same: problem', name:'short', location:'a.js:1:1', end_line:2 },
-  { error:'same: problem', name:null, location:'a.js:1:1', end_line:5 },
-  { error:'same: problem', name:'alpha', location:'a.js:1:1', end_line:5 },
-  { error:'same: problem', name:'zeta', location:'a.js:1:1', end_line:5 },
-  { error:'same: problem', name:'tall', location:'a.js:1:1', end_line:12 },
+  { code:'same',message:'problem', name:null, location:'a.js', end_line:null },
+  { code:'same',message:'problem', name:'short', location:'a.js:1:1', end_line:2 },
+  { code:'same',message:'problem', name:null, location:'a.js:1:1', end_line:5 },
+  { code:'same',message:'problem', name:'alpha', location:'a.js:1:1', end_line:5 },
+  { code:'same',message:'problem', name:'zeta', location:'a.js:1:1', end_line:5 },
+  { code:'same',message:'problem', name:'tall', location:'a.js:1:1', end_line:12 },
  ];
  assert.deepEqual(makeReport(input).report.diagnostics, expected);
  assert.deepEqual(makeReport({ ...input, diagnostics: [...diagnostics].reverse() }).report.diagnostics, expected);
@@ -65,15 +65,15 @@ test('CLI preserves partial output and refuses publication on errors', async () 
   await writeFile(path.join(dir,'other.xyz'),'unknown');
   const unsupported = run(dir,['--path','other.xyz']);
   assert.equal(unsupported.status,1);
-  assert.deepEqual(JSON.parse(unsupported.stdout).diagnostics, [{error:'UNSUPPORTED_LANGUAGE: Unsupported language',name:null,location:'other.xyz',end_line:null}]);
+  assert.deepEqual(JSON.parse(unsupported.stdout).diagnostics, [{code:'unsupported-language',message:'Unsupported language',name:null,location:'other.xyz',end_line:null}]);
   const absentUnsupported = run(dir,['--path','absent.xyz']);
-  assert.equal(absentUnsupported.status,1); assert.equal(absentUnsupported.stdout,''); assert.match(absentUnsupported.stderr,/READ_ERROR/);
+  assert.equal(absentUnsupported.status,1); assert.equal(absentUnsupported.stdout,''); assert.match(absentUnsupported.stderr,/read-error/);
   await writeFile(path.join(dir,'nested.js'),'function outer(){ function nested(){ const x = ; } }');
   const mixed = run(dir,['--path','nested.js','--path','missing.js','--path','other.xyz']);
   assert.equal(mixed.status,1); assert.equal(JSON.parse(mixed.stdout).functions.length,1);
   assert.match(mixed.stderr,/nested\.js:1:46: javascript-parse-error:.*\(outer\)/);
-  assert.match(mixed.stderr,/^missing\.js: READ_ERROR/m);
-  assert.match(mixed.stderr,/^other\.xyz: UNSUPPORTED_LANGUAGE/m);
+  assert.match(mixed.stderr,/^missing\.js: read-error/m);
+  assert.match(mixed.stderr,/^other\.xyz: unsupported-language/m);
   const partial = run(dir,['--path','good.js','--path','bad.js']);
   assert.equal(partial.status,1); assert.equal(JSON.parse(partial.stdout).functions[0].name,'good');
   const csv = run(dir,['--path','bad.js','--format','csv']);
@@ -82,7 +82,7 @@ test('CLI preserves partial output and refuses publication on errors', async () 
    for (const target of ['glob-existing.json','glob-missing.json']) {
     if (target.includes('existing')) await writeFile(path.join(dir,target),'untouched');
     const r = run(dir,['--path','good.js','--path',glob,'--output',target]);
-    assert.equal(r.status,1); assert.equal(r.stdout,''); assert.match(r.stderr,/INPUT_GLOB_ERROR/);
+    assert.equal(r.status,1); assert.equal(r.stdout,''); assert.match(r.stderr,/input-glob-error/);
     assert.equal(JSON.parse(await readFile(path.join(dir,target),'utf8')).functions[0].name,'good');
    }
   }
@@ -118,7 +118,7 @@ test('CLI treats wildcard characters in cwd literally', async () => {
    assert.equal(parent.status,0, parent.stderr);
    assert.deepEqual(JSON.parse(parent.stdout).functions.map(item => item.name), ['parent']);
    const bad = run(cwd,['--path','[z-a]/../f.js']);
-   assert.equal(bad.status,1); assert.equal(bad.stdout,''); assert.match(bad.stderr,/INPUT_GLOB_ERROR/);
+   assert.equal(bad.status,1); assert.equal(bad.stdout,''); assert.match(bad.stderr,/input-glob-error/);
   }
  } finally { await rm(dir,{recursive:true,force:true}); }
 });

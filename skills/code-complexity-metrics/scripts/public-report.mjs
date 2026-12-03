@@ -42,12 +42,14 @@ function displayPath(fileId) {
   const displayed = differentWindowsRoot ? fileId : path.relative(cwd, fileId);
   return path.sep === '\\' ? displayed.replaceAll('\\', '/') : displayed;
 }
+// A public diagnostic, and the error of a function record, is {code, message}. Text
+// for people (Markdown, CSV, standard error) joins them as `code: message`.
 const errorText = diagnostic => [diagnostic.code, diagnostic.message].filter(Boolean).join(': ');
 const globalDiagnosticText = diagnostic => escapeControls(errorText(diagnostic));
 function compareDiagnostics(a, b) {
   return compare(a.path, b.path) || a.row - b.row || a.column - b.column
     || (a.end_line === null ? b.end_line === null ? 0 : 1 : b.end_line === null ? -1 : a.end_line - b.end_line)
-    || compare(a.error, b.error) || compare(a.name, b.name);
+    || compare(a.code, b.code) || compare(a.message, b.message) || compare(a.name, b.name);
 }
 
 // The last line of a range, counted from 1. A range that ends at the very start
@@ -194,10 +196,13 @@ function sortedBy(records, metric) {
 // --filter keeps the matching functions, then --exclude removes the matching
 // ones, --sort orders those left (file order by default) and --top keeps the first n.
 export function makeReport(aggregate, filter, exclude, {sort, top} = {}) {
+  // Files and functions are in the order of their displayed path, then position.
+  const shown = new Map([...aggregate.files.map(file => file.fileId), ...aggregate.functions.map(record => record.fileId)]
+    .map(fileId => [fileId, displayPath(fileId)]));
   const ordered = [...aggregate.functions].sort((a, b) =>
-    compare(a.fileId, b.fileId) || a.rootRange.startIndex - b.rootRange.startIndex || compare(a.id, b.id));
+    compare(shown.get(a.fileId), shown.get(b.fileId)) || compare(a.fileId, b.fileId) || a.rootRange.startIndex - b.rootRange.startIndex || compare(a.id, b.id));
   const locations = new Map(ordered.map(record => {
-    const path = displayPath(record.fileId);
+    const path = shown.get(record.fileId);
     const range = record.rootRange;
     const row = range.startPosition.row + 1;
     const column = range.startPosition.column + 1;
@@ -215,20 +220,21 @@ export function makeReport(aggregate, filter, exclude, {sort, top} = {}) {
   // itself. Without a range it falls back to the function, or to the whole file,
   // which is located by its path alone and has no end_line.
   const diagnostics = aggregate.diagnostics.map(diagnostic => {
-    const error = errorText(diagnostic);
-    if (diagnostic.fileId === null) return { path: null, row: 0, column: 0, end_line: null, location: null, name: null, error };
+    const {code, message} = diagnostic;
+    if (diagnostic.fileId === null) return { path: null, row: 0, column: 0, end_line: null, location: null, name: null, code, message };
     const outer = locations.get(diagnostic.owner);
     const path = outer?.path ?? displayPath(diagnostic.fileId);
     const name = outer?.name ?? null;
     const {range} = diagnostic;
     if (range) {
       const row = range.startPosition.row + 1, column = range.startPosition.column + 1;
-      return { path, row, column, end_line: endLineOf(range), location: `${path}:${row}:${column}`, name, error };
+      return { path, row, column, end_line: endLineOf(range), location: `${path}:${row}:${column}`, name, code, message };
     }
-    if (outer) return { ...outer, error };
-    return { path, row: 0, column: 0, end_line: null, location: path, name, error };
+    if (outer) return { ...outer, code, message };
+    return { path, row: 0, column: 0, end_line: null, location: path, name, code, message };
   }).sort(compareDiagnostics);
-  const publicDiagnostics = diagnostics.filter(d => d.location !== null).map(({ error, name, location, end_line }) => ({ error, name, location, end_line }));
+  const publicDiagnostics = diagnostics.filter(d => d.location !== null)
+    .map(({ code, message, name, location, end_line }) => ({ code, message, name, location, end_line }));
   const functions = selected.map(record => {
     const {volume, ...counts} = record.halstead;
     // The metrics of a function with an error are unknown, not zero.
@@ -237,7 +243,7 @@ export function makeReport(aggregate, filter, exclude, {sort, top} = {}) {
       ...functionLocationsById.get(record.id),
       metrics: {cognitive_complexity: failed ? null : record.metrics.cognitive, halstead_volume: failed ? null : volume},
       halstead_counts: failed ? null : counts,
-      error: failed ? errorText(record.error) : null,
+      error: failed ? {code: record.error.code, message: record.error.message} : null,
     };
   });
   return {
@@ -252,7 +258,11 @@ export function makeReport(aggregate, filter, exclude, {sort, top} = {}) {
         function_discovery_complete: aggregate.functionDiscoveryComplete,
         has_errors: aggregate.hasErrors,
       },
-      files: [...aggregate.files].sort((a, b) => compare(a.fileId, b.fileId)),
+      files: [...aggregate.files].sort((a, b) => compare(shown.get(a.fileId), shown.get(b.fileId)) || compare(a.fileId, b.fileId)).map(file => ({
+        path: shown.get(file.fileId),
+        analyzed: file.analyzed,
+        function_discovery_complete: file.functionDiscoveryComplete,
+      })),
       functions,
       diagnostics: publicDiagnostics,
     },
@@ -287,25 +297,24 @@ function csvCell(value) {
   const text = String(value ?? '');
   return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
-function explainSummary({summary}) {
-  return `Files: ${summary.files}; functions found: ${summary.functions_found}; functions selected: ${summary.functions_selected}; functions presented: ${summary.functions_presented}; function discovery complete: ${summary.function_discovery_complete}; has errors: ${summary.has_errors}`;
-}
-
-function compactSummary({summary}) {
+// The one summary of a report, used by the Markdown table, --explain and the CSV
+// metadata lines: files, functions (presented of found, with the selected count
+// when a filter and --top both left functions out), discovery and errors.
+function summaryLine({summary}) {
   const {files, functions_found: found, functions_selected: selected, functions_presented: shown} = summary;
-  // Presented of found; after both a filter and --top, also the count the filter left.
   let functions = shown === found ? String(found) : `${shown} of ${found}`;
   if (selected !== found && selected !== shown) functions += ` (${selected} selected)`;
-  const parts = [`Files: ${files}`, `Functions: ${functions}`];
-  if (!summary.function_discovery_complete) parts.push('Function discovery: incomplete');
-  if (summary.has_errors) parts.push('Analysis errors');
-  return parts.join(' · ');
+  return [`Files: ${files}`, `Functions: ${functions}`,
+    `Function discovery: ${summary.function_discovery_complete ? 'complete' : 'incomplete'}`,
+    `Analysis errors: ${summary.has_errors ? 'yes' : 'no'}`].join(' · ');
 }
 
-const versionLines = (report, encode = String) => [`Version: ${encode(report.version)}`, `Rules version: ${report.rules_version}`];
+// The summary line followed by the version lines: the header of every text format.
+const summaryLines = (report, encode = String) =>
+  [summaryLine(report), `Version: ${encode(report.version)}`, `Rules version: ${report.rules_version}`];
 export function diagnosticText(report) {
   return report.diagnostics.map(diagnostic => escapeControls(
-    `${diagnostic.location}: ${diagnostic.error}${diagnostic.name === null ? '' : ` (${diagnostic.name})`}`)).join('\n');
+    `${diagnostic.location}: ${errorText(diagnostic)}${diagnostic.name === null ? '' : ` (${diagnostic.name})`}`)).join('\n');
 }
 
 const metricColumns = ['Name', 'Location', 'Cognitive', 'Halstead Volume'];
@@ -316,7 +325,7 @@ function summaryTable(report, encodeText = String, encodeName = encodeText, miss
   const rows = report.functions.map(record => {
     const {cognitive_complexity: cognitive, halstead_volume: volume} = record.metrics;
     return [encodeName(record.name), encodeText(record.location), ...endLine ? [record.end_line] : [],
-      label(cognitive, missing), volumeLabel(volume, missing), encodeText(record.error ?? 'None')];
+      label(cognitive, missing), volumeLabel(volume, missing), encodeText(record.error ? errorText(record.error) : 'None')];
   });
   return {columns, rows};
 }
@@ -328,7 +337,7 @@ export const json = report => JSON.stringify(report, null, 2).replace(/[\x7f-\x9
 
 export function csv(report) {
   const {columns, rows} = summaryTable(report, String, String, '', true);
-  const lines = ['# Code Complexity Metrics', `# ${compactSummary(report)}`, ...versionLines(report, escapeControls).map(line => `# ${line}`), columns.join(',')];
+  const lines = ['# Code Complexity Metrics', ...summaryLines(report, escapeControls).map(line => `# ${line}`), columns.join(',')];
   for (const values of rows) lines.push(values.map(csvCell).join(','));
   return lines.join('\n') + '\n';
 }
@@ -459,8 +468,7 @@ function renderExplain(record, aggregate) {
 }
 
 export function markdown(report, selected, aggregate, explain = false) {
-  const summary = explain ? explainSummary(report) : compactSummary(report);
-  let output = `# Code Complexity Metrics\n\n${summary}\n\n${versionLines(report, cell).join('\n\n')}\n\n`;
+  let output = `# Code Complexity Metrics\n\n${summaryLines(report, cell).join('\n\n')}\n\n`;
   if (!explain) {
     const {columns, rows} = summaryTable(report, cell, functionNameCell);
     const alignment = columns.map((column, index) => index < 2 || column === 'Error' ? '---' : '---:');
@@ -481,7 +489,7 @@ export function markdown(report, selected, aggregate, explain = false) {
   }
   if (report.diagnostics.length) {
     output += `## Diagnostics\n\n${report.diagnostics.map(diagnostic =>
-      `- ${diagnosticLocation(diagnostic.location)}: ${cell(diagnostic.error)}${diagnostic.name === null ? '' : ` (${functionNameCell(diagnostic.name)})`}`).join('\n')}\n`;
+      `- ${diagnosticLocation(diagnostic.location)}: ${cell(errorText(diagnostic))}${diagnostic.name === null ? '' : ` (${functionNameCell(diagnostic.name)})`}`).join('\n')}\n`;
   }
   return output;
 }

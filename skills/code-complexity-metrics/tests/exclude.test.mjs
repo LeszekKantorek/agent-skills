@@ -96,10 +96,10 @@ test('--exclude applies after --filter in every format and in --explain', async 
       assert.match(markdown, new RegExp(`Functions: ${expected.length} of ${found}`));
       const csv = ok(dir, ...args, '--format', 'csv');
       assert.deepEqual(csvNames(csv), expected, args.join(' '));
-      assert.match(csv, new RegExp(`^# Files: \\d+ · Functions: ${expected.length} of ${found}$`, 'm'));
+      assert.match(csv, new RegExp(`^# Files: \\d+ · Functions: ${expected.length} of ${found} · Function discovery: complete · Analysis errors: no$`, 'm'));
       const explain = ok(dir, ...args, '--explain');
       assert.deepEqual(explainNames(explain), expected, args.join(' '));
-      assert.match(explain, new RegExp(`functions found: ${found}; functions selected: ${expected.length}; functions presented: ${expected.length};`));
+      assert.match(explain, new RegExp(`^Files: \\d+ · Functions: ${expected.length} of ${found} · Function discovery: complete · Analysis errors: no$`, 'm'));
     }
   } finally { await rm(dir, {recursive: true, force: true}); }
 });

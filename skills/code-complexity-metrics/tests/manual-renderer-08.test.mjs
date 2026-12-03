@@ -53,13 +53,13 @@ test('E08 manual AggregateResult keeps complete and partial owners across render
   assert.deepEqual(json.functions.map(fn => fn.metrics), [{cognitive_complexity: 1, halstead_volume: 0}, {cognitive_complexity: null, halstead_volume: null}]);
   assert.deepEqual(json.functions.map(fn => fn.halstead_counts), [{n1: 0, n2: 0, eta1: 0, eta2: 0}, null]);
   assert.deepEqual(json.functions.map(fn => fn.location), ['manual.js:1:1', 'manual.js:2:1']);
-  assert.deepEqual(json.diagnostics.map(d => [d.error, d.name, d.location]), [['GLOBAL: discovery', null, 'manual.js'], ['PARTIAL: partial', 'bad', 'manual.js:2:1']]);
+  assert.deepEqual(json.diagnostics.map(d => [`${d.code}: ${d.message}`, d.name, d.location]), [['GLOBAL: discovery', null, 'manual.js'], ['PARTIAL: partial', 'bad', 'manual.js:2:1']]);
   assert.deepEqual(json.diagnostics.map(d => d.end_line), [null, 2]);
 
   const table = markdown(report, selected, result);
   assert.match(table, /\| ok \|.*\| 1 \|/);
   assert.match(table, /\| bad \| manual\.js:2:1 \| — \| — \| PARTIAL: partial \|/);
-  assert.match(table, /Function discovery: incomplete · Analysis errors/);
+  assert.match(table, /Function discovery: incomplete · Analysis errors: yes/);
   assert.doesNotMatch(table, /GLOBAL/);
   const csvOutput = csv(report);
   assert.match(csvOutput, /^ok,.*:1:1,1,1,0\.00,None$/m);
@@ -86,7 +86,7 @@ test('E08 manual AggregateResult keeps complete and partial owners across render
     assert.deepEqual(csvNames, expectedNames);
     const filteredTable = markdown(filtered.report, filtered.selected, result);
     assert.equal(filteredTable.split('\n')[2],
-      `Files: 1 · Functions: ${expectedNames.length} of 2 · Function discovery: incomplete · Analysis errors`);
+      `Files: 1 · Functions: ${expectedNames.length} of 2 · Function discovery: incomplete · Analysis errors: yes`);
     assert.doesNotMatch(filteredTable, /## Diagnostics|GLOBAL/);
     for (const name of ['ok', 'bad']) {
       assert.equal(filteredTable.includes(`| ${name} |`), expectedNames.includes(name));

@@ -22,7 +22,7 @@ test('physical error lines mask all owners and partial reports are published',as
   await writeFile(path.join(dir,'unknown.xyz'),'x');
   const unsupported=spawnSync(process.execPath,[cli,'--path','unknown.xyz','--path','missing.rs'],{cwd:dir,encoding:'utf8'}); assert.equal(unsupported.status,1); assert.equal(JSON.parse(unsupported.stdout).diagnostics.length,2);
   const control=run('--path','[z-a]\r\n\x1b'); assert.equal(control.status,1); assert.equal(JSON.parse(control.stdout).functions.length,1); assert.match(control.stderr,/\\r\\n\\u001B/); assert.ok(!control.stderr.includes('\x1b')); assert.equal(control.stderr.trimEnd().split('\n').length,2);
-  const missing=run('--path','missing.rs'); assert.equal(missing.status,1); assert.equal(JSON.parse(missing.stdout).functions.length,1); assert.match(missing.stderr,/READ_ERROR/);
+  const missing=run('--path','missing.rs'); assert.equal(missing.status,1); assert.equal(JSON.parse(missing.stdout).functions.length,1); assert.match(missing.stderr,/read-error/);
  } finally { await rm(dir,{recursive:true,force:true}); }
 });
 

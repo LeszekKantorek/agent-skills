@@ -22,5 +22,5 @@ for(const [label,mutate] of [
  assert.equal(result.functionDiscoveryComplete,false);assert.equal(result.hasErrors,true);
  assert.equal(result.functions.length,1);assert.equal(result.functions[0].fileId,good.fileId);assert.deepEqual(result.functions[0].metrics,{cognitive:1});
  assert.equal(result.diagnostics.length,2);assert.deepEqual(result.diagnostics.find(d=>d.code==='KNOWN'),original);
- assert.deepEqual(result.diagnostics.find(d=>d.code==='INVALID_ANALYSIS_CONTRACT'),{code:'INVALID_ANALYSIS_CONTRACT',category:'internal',message:'Invalid node shape',fileId:bad.fileId,range:null,owner:null,affectedMetrics:[],affectsFunctionDiscovery:true});
+ assert.deepEqual(result.diagnostics.find(d=>d.code==='invalid-analysis-contract'),{code:'invalid-analysis-contract',category:'internal',message:'Invalid node shape',fileId:bad.fileId,range:null,owner:null,affectedMetrics:[],affectsFunctionDiscovery:true});
 });

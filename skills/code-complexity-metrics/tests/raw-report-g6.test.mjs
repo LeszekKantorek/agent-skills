@@ -41,15 +41,14 @@ test('JSON carries raw paths and messages: single backslashes after JSON.parse',
   const result = run(dir, '--path', file);
   assert.equal(result.status, 0, result.stderr);
   const report = JSON.parse(result.stdout);
-  // fileId is the absolute path as the platform writes it, not an encoding of it.
-  assert.equal(report.files[0].fileId, path.resolve(file));
-  assert.ok(result.stdout.includes(`"fileId": ${JSON.stringify(path.resolve(file))}`));
-  if (path.sep === '\\') assert.doesNotMatch(report.files[0].fileId, /\\\\/);
+  // A file entry holds the path as a location does, relative to the working directory and raw.
+  assert.deepEqual(report.files, [{path: path.relative(dir, file).replaceAll('\\', '/'), analyzed: true, function_discovery_complete: true}]);
+  assert.ok(result.stdout.includes(`"path": ${JSON.stringify(report.files[0].path)}`));
   // A message that quotes an absolute path keeps its single backslashes as well.
   const missing = path.join(dir, 'missing.js');
   const failed = run(dir, '--path', file, '--path', missing);
-  const diagnostic = JSON.parse(failed.stdout).diagnostics.find(d => d.error.startsWith('READ_ERROR'));
-  assert.ok(diagnostic.error.includes(path.resolve(missing)), diagnostic.error);
+  const diagnostic = JSON.parse(failed.stdout).diagnostics.find(d => d.code === 'read-error');
+  assert.ok(diagnostic.message.includes(path.resolve(missing)), diagnostic.message);
   assert.equal(diagnostic.name, null);
   assert.equal(diagnostic.end_line, null);
   assert.equal(diagnostic.location, path.relative(dir, missing).replaceAll('\\', '/'));
@@ -84,14 +83,14 @@ test('a diagnostic is located at its error with the error end_line, and at the p
   const result = run(dir, '--path', 'a.js', '--path', 'b.xyz');
   assert.equal(result.status, 1);
   const report = JSON.parse(result.stdout);
-  const element = report.diagnostics.find(d => d.error.includes('jsx_element'));
+  const element = report.diagnostics.find(d => d.message.includes('jsx_element'));
   // The element spans two lines: it starts where the error starts and ends on the last line of the error.
   assert.deepEqual([element.name, element.location, element.end_line], ['bad', 'a.js:3:10', 4]);
-  const closing = report.diagnostics.find(d => d.error.includes('jsx_closing_element'));
+  const closing = report.diagnostics.find(d => d.message.includes('jsx_closing_element'));
   assert.deepEqual([closing.location, closing.end_line], ['a.js:4:3', 4]);
-  assert.deepEqual(report.diagnostics.find(d => d.name === null), {error: 'UNSUPPORTED_LANGUAGE: Unsupported language', name: null, location: 'b.xyz', end_line: null});
+  assert.deepEqual(report.diagnostics.find(d => d.name === null), {code: 'unsupported-language', message: 'Unsupported language', name: null, location: 'b.xyz', end_line: null});
   // stderr uses the same locations.
-  assert.ok(result.stderr.split('\n').includes('b.xyz: UNSUPPORTED_LANGUAGE: Unsupported language'), result.stderr);
+  assert.ok(result.stderr.split('\n').includes('b.xyz: unsupported-language: Unsupported language'), result.stderr);
   assert.match(result.stderr, /^a\.js:3:10: javascript-unsupported-syntax/m);
 }));
 
@@ -110,7 +109,7 @@ test('CSV rows align with the header and agree with JSON, including a failed fun
     const f = json.functions[index];
     assert.equal(row.length, header.length, row.join('|'));
     assert.deepEqual(row, [f.name, f.location, String(f.end_line),
-      f.error ? '' : String(f.metrics.cognitive_complexity), f.error ? '' : f.metrics.halstead_volume.toFixed(2), f.error ?? 'None']);
+      f.error ? '' : String(f.metrics.cognitive_complexity), f.error ? '' : f.metrics.halstead_volume.toFixed(2), f.error ? `${f.error.code}: ${f.error.message}` : 'None']);
   }
   assert.ok(rows.some(row => row[0] === `o.['x,"y"']`));
   const failed = rows.find(row => row[0] === 'broken');
@@ -155,7 +154,7 @@ test('standard error never carries control characters', () => withDir({'a.js': '
   const hostile = 'x\x1b\u0085y.js';
   const missing = run(dir, '--path', 'a.js', '--path', hostile);
   assert.equal(missing.status, 1);
-  assert.match(missing.stderr, /READ_ERROR/);
+  assert.match(missing.stderr, /read-error/);
   assert.doesNotMatch(missing.stderr.replaceAll('\n', ''), control);
   assert.ok(missing.stderr.includes('x\\u001B\\u0085y.js'), missing.stderr);
   const usage = run(dir, '--bogus\x1b[31m');
