@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "agent-skills",
-  "version": "2.0.2",
-  "description": "Create concise, reusable agent skills as executable procedures.",
+  "version": "2.1.0",
+  "description": "Create concise, executable agent skills and measure the complexity of Rust and JavaScript functions.",
   "author": {
     "name": "Leszek Kantorek",
     "url": "https://github.com/LeszekKantorek"
@@ -13,14 +13,17 @@
   "keywords": [
     "agent-skills",
     "skill-creation",
-    "procedures"
+    "procedures",
+    "code-complexity",
+    "cognitive-complexity",
+    "halstead"
   ],
   "extensions": {
     "com.openai": {
       "interface": {
         "displayName": "Agent Skills",
-        "shortDescription": "Create concise, executable agent skills.",
-        "longDescription": "Create or revise reusable skills with connected actions, clear decisions, and verifiable results. Keep instructions as short as their required behavior permits.",
+        "shortDescription": "Create agent skills and measure code complexity.",
+        "longDescription": "Create or revise reusable skills with connected actions, clear decisions, and verifiable results. Measure Cognitive Complexity and Halstead Volume of Rust and JavaScript functions with a bundled offline analyzer.",
         "developerName": "Leszek Kantorek",
         "category": "Productivity",
         "websiteURL": "https://github.com/LeszekKantorek/agent-skills"

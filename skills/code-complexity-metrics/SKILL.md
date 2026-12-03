@@ -1,6 +1,8 @@
 ---
 name: code-complexity-metrics
 description: Measure and explain control flow and implementation size for Rust and JavaScript functions with the bundled local analyzer.
+metadata:
+  version: "2.1.0"
 ---
 
 # Code Complexity Metrics

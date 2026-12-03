@@ -31,7 +31,7 @@
   },
   "properties": {
     "version": {
-      "const": "20261122.0.0",
+      "const": "2.1.0",
       "description": "Version of the application that produced the report."
     },
     "rules_version": {

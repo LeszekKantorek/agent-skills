@@ -8,6 +8,13 @@
       "skills": [
         "procedural-skill-creator"
       ]
+    },
+    {
+      "title": "Code analysis",
+      "description": "Measure the complexity of functions in source code.",
+      "skills": [
+        "code-complexity-metrics"
+      ]
     }
   ]
 }

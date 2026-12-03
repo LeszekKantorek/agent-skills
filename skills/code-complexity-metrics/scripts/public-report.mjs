@@ -38,7 +38,8 @@ function displayPath(fileId) {
   }
   const differentWindowsRoot = path.sep === '\\'
     && path.parse(cwd).root.replace(/\\+$/, '').toLowerCase() !== path.parse(fileId).root.replace(/\\+$/, '').toLowerCase();
-  const displayed = differentWindowsRoot ? fileId : path.relative(cwd, fileId);
+  // The working directory itself (`--path .`) is shown as `.`, not as an empty path.
+  const displayed = differentWindowsRoot ? fileId : path.relative(cwd, fileId) || '.';
   return path.sep === '\\' ? displayed.replaceAll('\\', '/') : displayed;
 }
 // A public diagnostic, and the error of a function record, is {code, message}. Text

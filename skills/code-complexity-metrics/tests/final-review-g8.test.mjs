@@ -129,3 +129,10 @@ test('--explain of a large file does not slow down with the number of functions'
   assert.equal(result.status, 0, result.error?.message ?? result.stderr);
   assert.match(result.stdout, /^## f5999 — big\.js:23997:1$/m);
 }));
+
+test('--path . names the working directory as . in its read error', withDirectory(async dir => {
+  const result = run(dir, '--path', '.');
+  assert.equal(result.status, 1);
+  assert.equal(result.stdout, '');
+  assert.equal(result.stderr, '.: read-error: Input is not a regular file\n');
+}));
