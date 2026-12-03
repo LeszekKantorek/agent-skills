@@ -9,7 +9,7 @@ description: Measure and explain control flow and implementation size for Rust a
 
 The [generic metric rules](scripts/rules/generic-metric-rules.md) define Cognitive Complexity and Halstead Volume. Read them with the [Rust mappings](scripts/rules/rust-metric-rules.md) or [JavaScript mappings](scripts/rules/javascript-metric-rules.md) when interpreting results.
 
-Rules version: **3.4**. Recognized Rust macro arguments contribute recursively. Unsupported syntax produces diagnostics.
+Rules version: **3.5**. Recognized Rust macro arguments contribute recursively. Unsupported syntax produces diagnostics.
 
 Reports record the application version and the rules version (JSON `version` and `rules_version`, and a `Version:` and a `Rules version:` header line in Markdown, CSV and `--explain`). The rules version changes with every change of the scoring rules or of the report format.
 Derive new combinations from shared rules. Request a new rule for a genuine classification gap or conflict.
@@ -42,11 +42,13 @@ Options:
                            selects that method; tests selects everything in
                            module tests. Pattern size also matches accessors
                            get size and set size. Separate alternatives with |.
-                           A name copied from any output format selects it:
-                           Markdown escapes and entities (\(anonymous@9:3\),
-                           &lt;H as Display&gt;::fmt) and the JSON and CSV
-                           escaping of backslashes are accepted; \| is a
-                           literal |. Whitespace around each alternative is
+                           A name copied from any output format selects it.
+                           JSON and CSV show the raw name. An alternative is
+                           compared as written; only when it selects no
+                           function is it read as Markdown, with its escapes
+                           and entities decoded (\(anonymous@9:3\),
+                           &lt;H as Display&gt;::fmt). \| is a literal |.
+                           Whitespace around each alternative is
                            ignored. Every alternative and every segment must
                            be non-blank (a., ::, a::::b are errors). Give
                            --filter at most once.
@@ -115,14 +117,17 @@ Notes:
 * A `--filter` or `--exclude` pattern that could never match (blank pattern,
   alternative or segment, also after Markdown decoding, e.g. `a.` or `&#32;`)
   or a repeated `--filter` or `--exclude` is an error: exit code 1, no report.
+* CSV is plain RFC 4180 and holds raw values, so a name with a line break or a control character (rare: only JavaScript keys with such escapes) appears raw inside a quoted field; use JSON for such names.
 * CSV begins with four # metadata lines (title, summary, version, rules version) before its header.
 * Markdown and CSV show the same summary, both metrics, and Error column.
   Use JSON for full precision, Halstead counts, and diagnostics.
   Use `--explain` to inspect score increments line by line.
-* Function records contain `name`, `location`, `metrics`, `halstead_counts`, and `error`.
+* Function records contain `name`, `location`, `end_line`, `metrics`, `halstead_counts`, and `error`.
   `name` is the qualified name. Every format shows the same name with its own
-  escaping (Markdown escapes punctuation, JSON and CSV escape backslashes and
-  control characters), and a copy from any format works in `--filter`:
+  encoding (JSON and CSV hold the raw name: JSON escapes it as JSON text and CSV quotes
+  it per RFC 4180; Markdown escapes punctuation with backslashes and writes control
+  characters as numeric references such as `&#10;`), and a copy from any format works
+  in `--filter`:
   Rust `module::Type::method` without `crate::`, with the module path taken from
   the file path (`telemetry::SelectedHeading::new`, `<Heading as Display>::fmt`
   for `impl Display for Heading`, `Trait::method` for default methods);
@@ -132,12 +137,18 @@ Notes:
   `Worker.(anonymous@9:3)`. See the generic metric rules for details.
   The metrics are `cognitive_complexity` and `halstead_volume`. The Halstead counts are
   `n1` and `n2` for occurrences, and `eta1` and `eta2` for distinct items. Locations use
-  `file:line:column:length`; read the three numeric fields from the right.
+  `file:line:column`, the start of the function; read the two numeric fields from the right.
+  Each function also has `end_line`, its last line (the line of the location for a
+  one-line function): a JSON field and the CSV column `End Line`; Markdown does not show
+  it. JSON values are raw: a Windows `fileId` has single backslashes once the JSON is parsed.
   A diagnostic names the function that owns it but is located at the error itself
-  (the syntax error, or the macro invocation), not at the start of the function.
+  (the syntax error, or the macro invocation), not at the start of the function. Its
+  `end_line` is the last line of that error. A diagnostic that concerns a whole file, such
+  as an unsupported language or a read error, has the path alone as its location and a
+  null `end_line`.
   An error inside several functions is reported once for each of them.
   Paths are relative to the working directory when possible. Lines and columns
-  start at 1; columns and lengths use UTF-16 units.
+  start at 1; columns use UTF-16 units.
 * Report input errors appear on standard error and set exit code 1. A usable input allows
   the CLI to publish a partial report. A failed write leaves the destination unchanged.
   The CLI protects input files, including input aliases.

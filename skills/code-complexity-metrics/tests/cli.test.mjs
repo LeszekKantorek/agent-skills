@@ -17,8 +17,8 @@ test('CLI preserves broken files and filters outer after analysis',async()=>{
   const r=run(dir,'--path','good.js','--path','bad.rs','--path','other.xyz','--filter','one');
   assert.equal(r.status,1); const report=JSON.parse(r.stdout);
   assert.deepEqual(report.summary,{files:3,functions_found:3,functions_selected:1,functions_presented:1,function_discovery_complete:false,has_errors:true});
-  assert.deepEqual(Object.keys(report.functions[0]),['name','location','metrics','halstead_counts','error']);
-  assert.equal(report.functions[0].location,'good.js:1:1:30');
+  assert.deepEqual(Object.keys(report.functions[0]),['name','location','end_line','metrics','halstead_counts','error']);
+  assert.equal(report.functions[0].location,'good.js:1:1');assert.equal(report.functions[0].end_line,1);
   assert.equal(report.functions[0].metrics.cognitive_complexity,1);
   assert.equal('analyzed_files' in report,false);
  } finally {await rm(dir,{recursive:true,force:true})}
@@ -43,7 +43,7 @@ test('CSV format writes filtered metrics and explain still produces Markdown',as
   assert.equal(r.status,0);assert.equal(r.stdout,'');
   const csv=await readFile(path.join(dir,'report.csv'),'utf8');
   assert.match(csv,/^# Code Complexity Metrics\n# Files: 1 · Functions: 1 of 2\n/);
-  assert.match(csv,/Name,Location,Cognitive,Halstead Volume,Error\nprocess,"a,b\.js:1:1:27",0,2\.00,None\n$/);
+  assert.match(csv,/Name,Location,End Line,Cognitive,Halstead Volume,Error\nprocess,"a,b\.js:1:1",1,0,2\.00,None\n$/);
   const explained=run(dir,'--path','a,b.js','--format','csv','--explain');
   assert.equal(explained.status,0);assert.match(explained.stdout,/Files: 1; functions found: 2; functions selected: 2; functions presented: 2;/);assert.match(explained.stdout,/```javascript/);
  } finally {await rm(dir,{recursive:true,force:true})}
@@ -95,7 +95,7 @@ test('filter matches prefixes, preserves every matching outer and does not hide 
   assert.equal(r.status,1); const report=JSON.parse(r.stdout);
   assert.equal(report.summary.functions_found,14);assert.equal(report.summary.functions_presented,12);
   assert.ok(report.functions.every(f=>f.name==='process'));
-  assert.deepEqual(report.functions.map(f=>Number(f.location.split(':').at(-3))),Array.from({length:12},(_,i)=>i+1));
+  assert.deepEqual(report.functions.map(f=>Number(f.location.split(':').at(-2))),Array.from({length:12},(_,i)=>i+1));
   assert.equal('analyzed_files' in report,false);
  } finally {await rm(dir,{recursive:true,force:true})}
 });
@@ -109,7 +109,7 @@ test('filter selects whole name segments and presents only their files in JSON a
   const json=run(dir,...args,'--format','json'); assert.equal(json.status,0);
   const report=JSON.parse(json.stdout);
   assert.deepEqual(report.functions.map(f=>f.name),['process','save']);
-  assert.deepEqual([...new Set(report.functions.map(f=>f.location.split(':').slice(0,-3).join(':')))],['a.js','b.js']);
+  assert.deepEqual([...new Set(report.functions.map(f=>f.location.split(':').slice(0,-2).join(':')))],['a.js','b.js']);
   assert.deepEqual(report.summary,{files:3,functions_found:5,functions_selected:2,functions_presented:2,function_discovery_complete:true,has_errors:false});
   assert.deepEqual(JSON.parse(run(dir,'--path','*.js','--filter','proc|sav').stdout).functions,[]);
   for(const mode of [['--format','markdown'],['--explain']]) {
@@ -125,7 +125,7 @@ test('empty input and malformed arguments use expected exit codes',()=>{
  const empty=run(os.tmpdir());assert.equal(empty.status,0);assert.deepEqual(JSON.parse(empty.stdout).summary,{files:0,functions_found:0,functions_selected:0,functions_presented:0,function_discovery_complete:true,has_errors:false});
  const csv=run(os.tmpdir(),'--format','csv');
  assert.equal(csv.status,0,csv.stderr);
- assert.deepEqual(csv.stdout.split('\n').slice(1),['# Files: 0 · Functions: 0','# Version: 20261122.0.0','# Rules version: 3.4','Name,Location,Cognitive,Halstead Volume,Error','']);
+ assert.deepEqual(csv.stdout.split('\n').slice(1),['# Files: 0 · Functions: 0','# Version: 20261122.0.0','# Rules version: 3.5','Name,Location,End Line,Cognitive,Halstead Volume,Error','']);
  const md=run(os.tmpdir(),'--format','markdown');
  assert.equal(md.status,0,md.stderr);
  assert.match(md.stdout,/^Files: 0 · Functions: 0$/m);
@@ -173,7 +173,7 @@ test('UC-09/16 JSON and Markdown present the same selected names and totals',asy
   assert.deepEqual(report.functions.map(f=>f.name),['process','save']);
   assert.match(md.stdout,/^Files: 1 · Functions: 2 of 3$/m);
   assert.match(md.stdout,/^\| Name \| Location \| Cognitive \| Halstead Volume \| Error \|$/m);
-  assert.match(md.stdout,/^\| process \| a\.js:1:1:27 \| 0 \| 2\.00 \| None \|$/m);
+  assert.match(md.stdout,/^\| process \| a\.js:1:1 \| 0 \| 2\.00 \| None \|$/m);
   assert.match(md.stdout,/^\| save \| a\.js:[^|]+\| 0 \| 0\.00 \| None \|$/m);
   assert.doesNotMatch(md.stdout,/Analyzed files:/);
   const none=run(dir,'--path','a.js','--filter','null');assert.equal(JSON.parse(none.stdout).summary.functions_presented,0);

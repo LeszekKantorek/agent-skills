@@ -52,21 +52,22 @@ test('E08 manual AggregateResult keeps complete and partial owners across render
   assert.equal(json.summary.has_errors, true);
   assert.deepEqual(json.functions.map(fn => fn.metrics), [{cognitive_complexity: 1, halstead_volume: 0}, {cognitive_complexity: null, halstead_volume: null}]);
   assert.deepEqual(json.functions.map(fn => fn.halstead_counts), [{n1: 0, n2: 0, eta1: 0, eta2: 0}, null]);
-  assert.deepEqual(json.functions.map(fn => fn.location), ['manual.js:1:1:15', 'manual.js:2:1:16']);
-  assert.deepEqual(json.diagnostics.map(d => [d.error, d.name, d.location]), [['GLOBAL: discovery', null, `manual.js:0:0:${source.length}`], ['PARTIAL: partial', 'bad', 'manual.js:2:1:16']]);
+  assert.deepEqual(json.functions.map(fn => fn.location), ['manual.js:1:1', 'manual.js:2:1']);
+  assert.deepEqual(json.diagnostics.map(d => [d.error, d.name, d.location]), [['GLOBAL: discovery', null, 'manual.js'], ['PARTIAL: partial', 'bad', 'manual.js:2:1']]);
+  assert.deepEqual(json.diagnostics.map(d => d.end_line), [null, 2]);
 
   const table = markdown(report, selected, result);
   assert.match(table, /\| ok \|.*\| 1 \|/);
-  assert.match(table, /\| bad \| manual\.js:2:1:16 \| — \| — \| PARTIAL: partial \|/);
+  assert.match(table, /\| bad \| manual\.js:2:1 \| — \| — \| PARTIAL: partial \|/);
   assert.match(table, /Function discovery: incomplete · Analysis errors/);
   assert.doesNotMatch(table, /GLOBAL/);
   const csvOutput = csv(report);
-  assert.match(csvOutput, /^ok,.*:1:1:15,1,0\.00,None$/m);
-  assert.match(csvOutput, /^bad,.*:2:1:16,,,PARTIAL: partial$/m);
+  assert.match(csvOutput, /^ok,.*:1:1,1,1,0\.00,None$/m);
+  assert.match(csvOutput, /^bad,.*:2:1,2,,,PARTIAL: partial$/m);
   const diagnosticOutput = diagnosticText(report);
   assert.match(diagnosticOutput, /GLOBAL/);
   assert.match(diagnosticOutput, /PARTIAL/);
-  assert.match(diagnosticOutput, /:2:1:16/);
+  assert.deepEqual(diagnosticOutput.split('\n'), ['manual.js: GLOBAL: discovery', 'manual.js:2:1: PARTIAL: partial (bad)']);
 
   const explain = markdown(report, selected, result, true);
   assert.match(explain, /function ok\(\)\{\} +\| +\+1 +\|/);
@@ -93,7 +94,7 @@ test('E08 manual AggregateResult keeps complete and partial owners across render
     const filteredExplain = markdown(filtered.report, filtered.selected, result, true);
     assert.match(filteredExplain, /PARTIAL/);
     if (filter === 'bad') {
-      assert.match(filteredCsv, /^bad,.*:2:1:16,,,PARTIAL: partial$/m);
+      assert.match(filteredCsv, /^bad,.*:2:1,2,,,PARTIAL: partial$/m);
       assert.match(filteredExplain, /Cognitive: —\nHalstead Volume: —\n/); assert.match(filteredExplain, /function bad\(\)\{\} +\| +\+2 +\|/);
     }
     assert.match(diagnosticText(filtered.report), /GLOBAL/);

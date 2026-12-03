@@ -14,22 +14,22 @@ const javascript = {
   file: 'broken.js',
   source: 'export function good(a) { if (a) return 1; return 2; }\n'
     + 'export function bad(a) {\n  if (a) { return 1 +; }\n  // comment\n  return 2;\n}\n',
-  good: 'good', bad: 'bad', diagnostic: /^broken\.js:3:22:0: javascript-parse-error:/m, location: 'broken.js:3:22:0',
-  bad_location: /broken\.js:2:8:\d+/, goodRow: /return 2; \} +\| +\+1 +\| +\+3 +\|/,
+  good: 'good', bad: 'bad', diagnostic: /^broken\.js:3:22: javascript-parse-error:/m, location: 'broken.js:3:22', end_line: 3,
+  bad_location: /^broken\.js:2:8$/, bad_end_line: 6, goodRow: /return 2; \} +\| +\+1 +\| +\+3 +\|/,
 };
 const rustSyntax = {
   file: 'broken.rs',
   source: 'pub fn good(a: i32) -> i32 {\n    if a > 0 { 1 } else { 2 }\n}\n\n'
     + 'pub fn bad(a: i32) -> i32 {\n    let x = ;\n    // note\n    if a > 0 { 1 } else { 2 }\n}\n',
-  good: 'broken::good', bad: 'broken::bad', diagnostic: /^broken\.rs:6:11:1: rust-parse-error:/m, location: 'broken.rs:6:11:1',
-  bad_location: /broken\.rs:5:1:\d+/, goodRow: /if a > 0 \{ 1 \} else \{ 2 \} +\| +\+2 +\| +\+3 +\|/,
+  good: 'broken::good', bad: 'broken::bad', diagnostic: /^broken\.rs:6:11: rust-parse-error:/m, location: 'broken.rs:6:11', end_line: 6,
+  bad_location: /^broken\.rs:5:1$/, bad_end_line: 9, goodRow: /if a > 0 \{ 1 \} else \{ 2 \} +\| +\+2 +\| +\+3 +\|/,
 };
 const rustMacro = {
   file: 'macro.rs',
   source: 'pub fn good(a: i32) -> i32 {\n    if a > 0 { 1 } else { 2 }\n}\n\n'
     + 'pub fn bad(a: i32) -> i32 {\n    println!("{}", (a + 1);\n    if a > 0 { 1 } else { 2 }\n}\n',
-  good: 'macro::good', bad: 'macro::bad', diagnostic: /^macro\.rs:6:5:\d+: rust-parse-error: Macro delimiters/m, location: /^macro\.rs:6:5:\d+$/,
-  bad_location: /macro\.rs:5:1:\d+/, goodRow: /if a > 0 \{ 1 \} else \{ 2 \} +\| +\+2 +\| +\+3 +\|/,
+  good: 'macro::good', bad: 'macro::bad', diagnostic: /^macro\.rs:6:5: rust-parse-error: Macro delimiters/m, location: 'macro.rs:6:5', end_line: 7,
+  bad_location: /^macro\.rs:5:1$/, bad_end_line: 8, goodRow: /if a > 0 \{ 1 \} else \{ 2 \} +\| +\+2 +\| +\+3 +\|/,
 };
 
 async function withFile({file, source}, body) {
@@ -49,8 +49,8 @@ for (const [label, sample] of [['JavaScript', javascript], ['Rust syntax error i
     // One diagnostic for the one error, named after its function but located at the error.
     assert.equal(report.diagnostics.length, 1);
     assert.equal(report.diagnostics[0].name, sample.bad);
-    if (typeof sample.location === 'string') assert.equal(report.diagnostics[0].location, sample.location);
-    else assert.match(report.diagnostics[0].location, sample.location);
+    assert.equal(report.diagnostics[0].location, sample.location);
+    assert.equal(report.diagnostics[0].end_line, sample.end_line);
     const [good, bad] = report.functions;
     assert.equal(good.name, sample.good);
     assert.equal(good.error, null);
@@ -59,6 +59,7 @@ for (const [label, sample] of [['JavaScript', javascript], ['Rust syntax error i
     assert.deepEqual(Object.keys(good.halstead_counts), ['n1', 'n2', 'eta1', 'eta2']);
     assert.equal(bad.name, sample.bad);
     assert.match(bad.location, sample.bad_location);
+    assert.equal(bad.end_line, sample.bad_end_line);
     assert.notEqual(bad.location, report.diagnostics[0].location);
     assert.ok(bad.error);
     assert.deepEqual(bad.metrics, {cognitive_complexity: null, halstead_volume: null});
@@ -66,7 +67,7 @@ for (const [label, sample] of [['JavaScript', javascript], ['Rust syntax error i
 
     const csv = run('--format', 'csv');
     const rows = csv.stdout.trimEnd().split('\n').slice(5).map(line => line.split(','));
-    assert.deepEqual(rows.map(row => row.slice(2, 4)), [[String(good.metrics.cognitive_complexity), good.metrics.halstead_volume.toFixed(2)], ['', '']]);
+    assert.deepEqual(rows.map(row => row.slice(3, 5)), [[String(good.metrics.cognitive_complexity), good.metrics.halstead_volume.toFixed(2)], ['', '']]);
 
     const table = run('--format', 'markdown').stdout;
     const cells = table.split('\n').find(line => line.startsWith(`| ${sample.bad.replaceAll('_', '\\_')} |`) || line.startsWith(`| ${sample.bad} |`)).split('|').map(cell => cell.trim());

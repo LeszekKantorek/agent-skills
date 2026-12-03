@@ -167,7 +167,7 @@ function selection_value(){1+(a?1:2);}
     assert.equal(csv.status,0,csv.stderr);
     const csvRows=csv.stdout.trimEnd().split('\n').slice(5);
     assert.deepEqual(csvRows.map(row=>{
-      const [name,,cognitive]=row.split(',');
+      const [name,,,cognitive]=row.split(',');
       return [name,Number(cognitive)];
     }), report.functions.map(fn=>[fn.name,expected[fn.name]]));
     const explained=run(...args,'--format','json','--explain');

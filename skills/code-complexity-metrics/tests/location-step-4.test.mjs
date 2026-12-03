@@ -2,7 +2,7 @@ import {explainRow} from './explain-rows.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { makeReport, markdown, csv, diagnosticText } from '../scripts/public-report.mjs';
+import { makeReport, markdown, csv, json, diagnosticText, escapeControls } from '../scripts/public-report.mjs';
 
 // Decode the table syntax emitted by the renderer, including escaped pipes.
 function mdCells(line) {
@@ -25,27 +25,58 @@ function csvCells(line) {
   }
   assert.equal(quoted, false); cells.push(value); return cells;
 }
+// Every control character, line and paragraph separator; a terminal may still show a line feed.
+const controlCharacters = new RegExp('[\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029]');
+const terminalControls = new RegExp('[\\x00-\\x09\\x0b-\\x1f\\x7f-\\x9f\\u2028\\u2029]');
+// RFC 4180 records of a whole CSV text; a quoted field may hold commas, quotes and line breaks.
+function csvRecords(text) {
+  const records = []; let record = [], value = '', quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quoted) {
+      if (ch === '"' && text[i + 1] === '"') { value += '"'; i++; }
+      else if (ch === '"') quoted = false;
+      else value += ch;
+    } else if (ch === '"' && value === '') quoted = true;
+    else if (ch === ',') { record.push(value); value = ''; }
+    else if (ch === '\n') { record.push(value); records.push(record); record = []; value = ''; }
+    else value += ch;
+  }
+  assert.equal(quoted, false); assert.equal(value, ''); assert.deepEqual(record, []);
+  return records;
+}
 function fixture(name = '  a\n\\n\r\t\x00\x7f\x85\u2028\u2029|,"`<&amp;  ') {
   const fileId = path.join(process.cwd(), 'a\n\\n\t\x01|,`&.js');
   const source = 'function x(){\r\n  return 1;\r\n}';
   const record = { id: 'id', fileId, name, rootRange: { startIndex: 0, endIndex: source.length, startPosition: { row: 0, column: 0 }, endPosition: { row: 2, column: 1 } }, metrics: { cognitive: 2 }, byRow: new Map([[2, { cognitive: 2 }]]), halstead: {volume: 0, n1: 0, n2: 0, eta1: 0, eta2: 0}, halsteadOccurrences: [] };
   return { functions: [record], files: [{ fileId, analyzed: true, functionDiscoveryComplete: true }], diagnostics: [{ owner: 'id', fileId, code: 'E\n\\n', message: '"|`<&\t\x01', category: 'parse' }], sources: new Map([[fileId, { source }]]), presentation: new Map([[fileId, { comments: [], lineAnnotations: [{ contentEndIndex: 13, endIndex: 13 }, { contentEndIndex: 26, endIndex: 26 }, { contentEndIndex: source.length, endIndex: source.length }] }]]), hasErrors: true, functionDiscoveryComplete: true };
 }
-test('all representations consume the same once-normalized values', () => {
+test('every format encodes the same raw values once for its own syntax', () => {
   const aggregate = fixture();
   const prepared = makeReport(aggregate);
   const json = JSON.parse(JSON.stringify(prepared.report));
-  const expectedName = String.raw`  a\n\\n\r\t\u0000\u007F\u0085\u2028\u2029|,"` + '`<&amp;  ';
+  // JSON holds the raw values: JSON.stringify is the only escaping.
+  const rawName = fixture().functions[0].name;
+  const expectedName = rawName;
   assert.equal(json.functions[0].name, expectedName);
   assert.deepEqual(json.functions[0].metrics, { cognitive_complexity: 2, halstead_volume: 0 });
-  assert.equal(json.diagnostics[0].error, String.raw`E\n\\n: "|` + '`<&' + String.raw`\t\u0001`);
+  assert.equal(json.functions[0].end_line, 3);
+  assert.equal(json.diagnostics[0].error, 'E\n\\n: "|`<&\t\x01');
   assert.equal(json.diagnostics[0].name, expectedName);
-  assert.equal(json.files[0].fileId, aggregate.files[0].fileId.replaceAll('\\', '\\\\').replaceAll('\n', String.raw`\n`).replaceAll('\t', String.raw`\t`).replaceAll('\x01', String.raw`\u0001`));
+  assert.equal(json.files[0].fileId, aggregate.files[0].fileId);
+  assert.match(json.files[0].fileId, /a\n\\n\t\x01\|,`&\.js$/);
+  const text = JSON.stringify(prepared.report);
+  assert.ok(text.includes('a\\n\\\\n\\t\\u0001|,`&.js'), 'the path is escaped once, as JSON');
   const md = markdown(prepared.report, prepared.selected, aggregate);
-  const cells = mdCells(md.split('\n').find(line => line.startsWith('| ') && line.includes('a\\')));
+  // A control character would break the row or heading: Markdown writes numeric references instead.
+  assert.doesNotMatch(md.replace(/\n/g, ''), controlCharacters);
+  const cells = mdCells(md.split('\n')[10]);
   assert.deepEqual(cells.slice(0, 2), [expectedName, json.functions[0].location]);
-  const csvLine = csv(prepared.report).split('\n')[5];
-  assert.deepEqual(csvCells(csvLine).slice(0, 2), [expectedName, json.functions[0].location]);
+  const records = csvRecords(csv(prepared.report));
+  assert.equal(records.length, 6);
+  assert.deepEqual(records[4], ['Name', 'Location', 'End Line', 'Cognitive', 'Halstead Volume', 'Error']);
+  // CSV is RFC 4180: the name has quotes, commas and line breaks and still parses back to itself.
+  assert.deepEqual(records[5].slice(0, 3), [expectedName, json.functions[0].location, '3']);
   const explain = markdown(prepared.report, prepared.selected, aggregate, true);
   const header = explain.split('\n').find(line => line.startsWith('## '));
   const [name, location] = header.slice(3).split(' — ');
@@ -55,20 +86,24 @@ test('all representations consume the same once-normalized values', () => {
     ['function x(){', 0], ['  return 1;', 2], ['}', 0],
   ]);
   assert.match(explain, /function x\(\)\{[^\r\n]+\r\n {2}return 1;[^\r\n]+\r\n\}/u);
-  assert.equal(diagnosticText(prepared.report), `${json.diagnostics[0].location}: ${json.diagnostics[0].error} (${expectedName})`);
+  // A terminal gets one line per diagnostic: control characters are escaped, backslashes are not doubled.
+  const lines = diagnosticText(prepared.report);
+  assert.doesNotMatch(lines, terminalControls);
+  assert.equal(lines, escapeControls(`${json.diagnostics[0].location}: ${json.diagnostics[0].error} (${expectedName})`));
+  assert.ok(lines.includes('E\\n\\n: "|`<&\\t\\u0001 (  a\\n\\n\\r\\t\\u0000\\u007F\\u0085\\u2028\\u2029|,"`<&amp;  )'));
   assert.equal(markdown(prepared.report, prepared.selected, aggregate), md);
-  assert.equal(csv(prepared.report).split('\n')[5], csvLine);
-  assert.equal(makeReport(aggregate, String.raw`  a\n`).report.functions.length, 0);
-  // The filter matches the raw name and its public text, so copies from any format select it.
+  assert.deepEqual(csvRecords(csv(prepared.report)), records);
+  // A pattern is compared with the raw name: JSON and CSV copies are raw, a Markdown copy is decoded.
   assert.equal(makeReport(fixture('  a\n.rest'), '  a\n').report.functions.length, 1);
-  assert.equal(makeReport(fixture('  a\n.rest'), String.raw`  a\n`).report.functions.length, 1);
+  assert.equal(makeReport(fixture('  a\n.rest'), '&#32;&#32;a&#10;').report.functions.length, 1);
+  assert.equal(makeReport(fixture('  a\n.rest'), String.raw`  a\n`).report.functions.length, 0, 'JSON text is not a name');
   assert.equal(makeReport(fixture('  a\n.rest'), '  a').report.functions.length, 0);
 });
 test('Markdown preserves empty, whitespace, literal entities, and backslashes next to pipes', () => {
   for (const name of ['', ' ', '  ', ' &#32; ', '\u00a0\u2002 a\u202fb \u2002\u202f', '\u00a0\u2002\u202f', String.raw`\|`, String.raw`\\|tail`, String.raw`a|\|b`]) {
     const aggregate = fixture(name); const result = makeReport(aggregate);
     const line = markdown(result.report, result.selected, aggregate).split('\n')[10];
-    assert.equal(mdCells(line)[0], name.replaceAll('\\', '\\\\'));
+    assert.equal(mdCells(line)[0], name);
   }
 });
 test('Markdown leaves underscores inside function names legible in raw output', () => {
@@ -111,39 +146,59 @@ test('diagnostic paths cannot begin a nested Markdown block', () => {
     assert.doesNotMatch(line, /^- (?:[-+*] |\d+[.)] )/);
   }
 });
-test('diagnostics sort by normalized path, error, name and retain duplicates', () => {
+test('diagnostics sort by path, raw error, name and retain duplicates', () => {
   const base = fixture('z');
   const diagnostics = ['\n', '\\n', '\n'].map(message => ({ owner: 'id', code: '', message, category: 'parse' }));
   const result = makeReport({ ...base, diagnostics });
-  assert.deepEqual(result.report.diagnostics.map(d => d.error), [String.raw`\\n`, String.raw`\n`, String.raw`\n`]);
+  // Raw text sorts by code unit: a line feed sorts before a backslash.
+  assert.deepEqual(result.report.diagnostics.map(d => d.error), ['\n', '\n', '\\n']);
   const first = { ...base.functions[0], id: 'first', name: '\n', fileId: 'x\n' };
   const second = { ...base.functions[0], id: 'second', name: '\\n', fileId: 'x\\n' };
   const ds = [first, second].map(f => ({ owner: f.id, code: 'same', message: '', category: 'parse' }));
   const out = makeReport({ ...base, functions: [first, second], diagnostics: ds });
-  assert.deepEqual(out.report.diagnostics.map(d => d.name), [String.raw`\\n`, String.raw`\n`]);
+  assert.deepEqual(out.report.diagnostics.map(d => d.name), ['\n', '\\n']);
 });
-test('normalizes the entire control range and diagnostics that abort publication', () => {
+test('control characters stay raw in JSON and CSV, become references in Markdown and escapes on a terminal', () => {
   const controls = Array.from({ length: 32 }, (_, i) => String.fromCharCode(i)).join('')
-    + Array.from({ length: 33 }, (_, i) => String.fromCharCode(i + 0x7f)).join('') + '\u2028\u2029';
-  const expected = [...controls].map(c => ({ '\r': String.raw`\r`, '\n': String.raw`\n`, '\t': String.raw`\t` })[c]
+    + Array.from({ length: 33 }, (_, i) => String.fromCharCode(i + 0x7f)).join('') + String.fromCharCode(0x2028, 0x2029);
+  const escaped = [...controls].map(c => ({ '\r': '\\r', '\n': '\\n', '\t': '\\t' })[c]
     ?? `\\u${c.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}`).join('');
   const input = fixture(controls);
-  assert.equal(makeReport(input).report.functions[0].name, expected);
   input.diagnostics.push({ owner: 'id', code: 'fatal\n\\n', message: controls, category: 'internal' });
-  const d = makeReport(input).report.diagnostics.find(d => d.error.startsWith('fatal'));
-  assert.equal(d.error, String.raw`fatal\n\\n: ` + expected);
-  assert.equal(d.name, expected);
+  const {report, selected} = makeReport(input);
+  assert.equal(report.functions[0].name, controls);
+  const d = report.diagnostics.find(d => d.error.startsWith('fatal'));
+  assert.equal(d.error, 'fatal\n\\n: ' + controls);
+  assert.equal(d.name, controls);
+  // JSON text escapes every control character itself.
+  assert.doesNotMatch(json(report).replaceAll('\n', ''), controlCharacters);
+  assert.deepEqual(JSON.parse(json(report)), JSON.parse(JSON.stringify(report)));
+  // CSV: a quoted field keeps its line breaks, and the record parses back to the raw name.
+  assert.equal(csvRecords(csv(report))[5][0], controls);
+  // Markdown: no raw control character is left in a row or a list item.
+  const md = markdown(report, selected, input);
+  assert.doesNotMatch(md.replaceAll('\n', ''), controlCharacters);
+  assert.equal(mdCells(md.split('\n')[10])[0], controls);
+  const explain = markdown(report, selected, input, true);
+  assert.doesNotMatch(explain.replace(/[\r\n]/g, ''), /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/);
+  const item = explain.split('\n').find(line => line.startsWith('- ') && line.includes('fatal'));
+  assert.equal(mdCells(`| ${item.slice(2)} |`)[0], `${d.location}: ${d.error} (${controls})`);
+  // A terminal: one line per diagnostic, backslashes untouched.
+  const text = diagnosticText(report);
+  assert.equal(text.split('\n').length, report.diagnostics.length);
+  assert.ok(text.includes(`fatal\\n\\n: ${escaped} (${escaped})`));
+  assert.doesNotMatch(text.replaceAll('\n', ''), terminalControls);
 });
 
-test('ownerless file diagnostics normalize their path exactly once', () => {
+test('ownerless file diagnostics have the raw path as location and no end_line', () => {
   const input = fixture();
   const fileId = 'file\t\\literal\n.js';
   input.diagnostics = [{fileId, owner: null, code: 'E', message: 'bad', category: 'parse'}];
   input.sources.set(fileId, {source: '😺\r\n\t1'});
   const {report, selected} = makeReport(input, 'missing');
-  assert.deepEqual(report.diagnostics, [{error: 'E: bad', name: null, location: String.raw`file\t\\literal\n.js:0:0:6`}]);
-  assert.match(markdown(report, selected, input, true), /file\\\\t/);
-  assert.equal(diagnosticText(report), `${report.diagnostics[0].location}: E: bad`);
+  assert.deepEqual(report.diagnostics, [{error: 'E: bad', name: null, location: fileId, end_line: null}]);
+  assert.ok(markdown(report, selected, input, true).includes('- file&#9;\\\\literal&#10;.js: E: bad'));
+  assert.equal(diagnosticText(report), 'file\\t\\literal\\n.js: E: bad');
 });
 
 test('Markdown and explain put the sole application version on its own line', () => {

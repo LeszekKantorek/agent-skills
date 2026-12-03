@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {rustModulePath} from '../scripts/analyzers/rust/module-path.mjs';
-import {nameMatcher} from '../scripts/public-report.mjs';
+import {matchingNames} from '../scripts/public-report.mjs';
 
 const cli = fileURLToPath(new URL('../scripts/measure.mjs', import.meta.url));
 const run = (cwd, ...args) => spawnSync(process.execPath, [cli, ...args], {cwd, encoding: 'utf8'});
@@ -164,13 +164,13 @@ test('anonymous names use one convention in Markdown, CSV, explain and diagnosti
   const dir = await project({'a.js': source});
   try {
     const markdown = run(dir, '--path', 'a.js', '--format', 'markdown').stdout;
-    assert.match(markdown, /^\| \\\(anonymous@1:9\\\) \| a\.js:1:9:6 \|/m);
+    assert.match(markdown, /^\| \\\(anonymous@1:9\\\) \| a\.js:1:9 \|/m);
     const csv = run(dir, '--path', 'a.js', '--format', 'csv').stdout;
-    assert.match(csv, /^\(anonymous@1:9\),a\.js:1:9:6,/m);
+    assert.match(csv, /^\(anonymous@1:9\),a\.js:1:9,1,/m);
     const explain = run(dir, '--path', 'a.js', '--explain', '--filter', '(anonymous@1:9)').stdout;
-    assert.match(explain, /^## \\\(anonymous@1:9\\\) — a\.js:1:9:6$/m);
+    assert.match(explain, /^## \\\(anonymous@1:9\\\) — a\.js:1:9$/m);
     const json = run(dir, '--path', 'a.js');
-    assert.match(json.stderr, /a\.js:2:20:4: javascript-unsupported-syntax: .* \(\(anonymous@2:5\)\)/);
+    assert.match(json.stderr, /a\.js:2:20: javascript-unsupported-syntax: .* \(\(anonymous@2:5\)\)/);
     const report = JSON.parse(json.stdout);
     assert.ok(report.functions.every(f => typeof f.name === 'string'));
     assert.equal(report.diagnostics[0].name, '(anonymous@2:5)');
@@ -179,7 +179,7 @@ test('anonymous names use one convention in Markdown, CSV, explain and diagnosti
 });
 
 test('name matcher splits outside brackets and matches accessor properties', () => {
-  const matches = (filter, name) => nameMatcher(filter)(name);
+  const matches = (filter, name) => matchingNames(filter, [name]).has(name);
   assert.ok(matches('fmt', 'telemetry::<Heading as Display>::fmt'));
   assert.ok(!matches('Display', 'telemetry::<Heading as Display>::fmt'));
   assert.ok(matches('<Failure as From<std::io::Error>>', 'm::<Failure as From<std::io::Error>>::from'));
@@ -262,29 +262,76 @@ test('Rust lifetimes inside brackets do not open quoted text, in names or patter
     assert.deepEqual(select("<[&'a str] as Lt>::lt"), ["<[&'a str] as Lt>::lt"]);
     for (const name of all) assert.deepEqual(select(name), [name], name);
   } finally { await rm(dir, {recursive: true, force: true}); }
-  assert.ok(nameMatcher("[&'a str]|x")('x'));
-  assert.ok(nameMatcher("[&'a str]|x")("m::[&'a str]"));
+  assert.ok(matchingNames("[&'a str]|x", ['x']).has('x'));
+  assert.ok(matchingNames("[&'a str]|x", ["m::[&'a str]"]).has("m::[&'a str]"));
 });
 
-test('names copied from JSON, CSV and Markdown select a key with a backslash', async () => {
-  const source = "const o = { 'b\\\\s'() {}, 'it\\'s'() {}, \"it's\"() {}, other() {} };";
+// Every function name in each output format of one file, as a reader copies it.
+async function copiedNames(dir) {
+  const json = names(dir, '--path', 'a.js');
+  const csv = run(dir, '--path', 'a.js', '--format', 'csv').stdout.trimEnd().split('\n').slice(5)
+    .map(line => line.startsWith('"') ? line.slice(1, line.indexOf('",')).replaceAll('""', '"') : line.split(',')[0]);
+  const markdown = run(dir, '--path', 'a.js', '--format', 'markdown').stdout.split('\n')
+    .filter(line => line.startsWith('| o.')).map(line => line.split(' | ')[0].slice(2));
+  const explain = [...run(dir, '--path', 'a.js', '--explain').stdout.matchAll(/^## (.*?) — /gm)].map(match => match[1]);
+  return {json, csv, markdown, explain};
+}
+
+test('names copied from JSON, CSV and Markdown each select exactly their own backslash key', async () => {
+  // The key values are a\b and a\\b; a name quotes a key and doubles each backslash again.
+  const source = String.raw`const o = { 'a\\b'() {}, 'a\\\\b'() {}, other() {} };`;
   const dir = await project({'a.js': source});
   try {
-    const json = JSON.parse(run(dir, '--path', 'a.js').stdout).functions.map(f => f.name);
-    // The key value is b\s; the name quotes it as ["b\\s"] and JSON doubles its backslashes.
-    const raw = String.raw`o.["b\\s"]`;
-    assert.deepEqual(json, [String.raw`o.["b\\\\s"]`, 'o.["it\'s"]', 'o.["it\'s"]', 'o.other']);
-    const csvNames = run(dir, '--path', 'a.js', '--format', 'csv').stdout.trimEnd().split('\n').slice(5)
-      .map(line => line.startsWith('"') ? line.slice(1, line.indexOf('",')).replaceAll('""', '"') : line.split(',')[0]);
-    const markdownNames = run(dir, '--path', 'a.js', '--format', 'markdown').stdout.split('\n')
-      .filter(line => line.startsWith('| o.')).map(line => line.split(' | ')[0].slice(2));
-    assert.equal(markdownNames[0], String.raw`o.\["b\\\\\\\\s"\]`);
-    assert.equal(csvNames[0], json[0]);
-    for (const copied of [raw, json[0], csvNames[0], markdownNames[0]]) {
-      assert.deepEqual(names(dir, '--path', 'a.js', '--filter', copied), [json[0]], copied);
+    const {json, csv, markdown, explain} = await copiedNames(dir);
+    assert.deepEqual(json, [String.raw`o.["a\\b"]`, String.raw`o.["a\\\\b"]`, 'o.other']);
+    // JSON and CSV hold the raw name; Markdown escapes every backslash and bracket once more.
+    assert.deepEqual(csv, json);
+    assert.deepEqual(markdown, [String.raw`o.\["a\\\\b"\]`, String.raw`o.\["a\\\\\\\\b"\]`, 'o.other']);
+    assert.deepEqual(explain, markdown);
+    for (const copies of [json, csv, markdown, explain]) {
+      for (const [index, copied] of copies.entries()) {
+        assert.deepEqual(names(dir, '--path', 'a.js', '--filter', copied), [json[index]], copied);
+        assert.deepEqual(names(dir, '--path', 'a.js', '--exclude', copied), json.filter((_, other) => other !== index), copied);
+      }
     }
-    assert.deepEqual(names(dir, '--path', 'a.js', '--filter', markdownNames[1]), [json[1], json[2]]);
+    // JSON text with its own escapes is not a name, so it selects nothing.
+    assert.deepEqual(names(dir, '--path', 'a.js', '--filter', JSON.stringify(json[0]).slice(1, -1)), []);
   } finally { await rm(dir, {recursive: true, force: true}); }
+});
+
+test('names copied from JSON, CSV and Markdown each select exactly their own entity key', async () => {
+  const source = String.raw`const o = { '<'() {}, '&lt;'() {}, '&amp;'() {}, '&'() {}, other() {} };`;
+  const dir = await project({'a.js': source});
+  try {
+    const {json, csv, markdown, explain} = await copiedNames(dir);
+    assert.deepEqual(json, ["o.['<']", "o.['&lt;']", "o.['&amp;']", "o.['&']", 'o.other']);
+    assert.deepEqual(csv, json);
+    assert.deepEqual(markdown, [String.raw`o.\['&lt;'\]`, String.raw`o.\['&amp;lt;'\]`, String.raw`o.\['&amp;amp;'\]`, String.raw`o.\['&amp;'\]`, 'o.other']);
+    assert.deepEqual(explain, markdown);
+    for (const copies of [json, csv, markdown, explain]) {
+      for (const [index, copied] of copies.entries()) {
+        assert.deepEqual(names(dir, '--path', 'a.js', '--filter', copied), [json[index]], copied);
+      }
+    }
+  } finally { await rm(dir, {recursive: true, force: true}); }
+});
+
+test('a pattern is read as written first, and as Markdown only if it selects nothing', () => {
+  const select = (filter, candidates) => [...matchingNames(filter, candidates)];
+  // As written: a name equal to the pattern wins over the Markdown reading of the same text.
+  assert.deepEqual(select('&lt;', ['<', '&lt;']), ['&lt;']);
+  assert.deepEqual(select('&lt;', ['<', 'x']), ['<']);
+  assert.deepEqual(select('<', ['<', '&lt;']), ['<']);
+  assert.deepEqual(select(String.raw`a\\b`, [String.raw`a\b`, String.raw`a\\b`]), [String.raw`a\\b`]);
+  assert.deepEqual(select(String.raw`a\\b`, [String.raw`a\b`, 'c']), [String.raw`a\b`]);
+  assert.deepEqual(select(String.raw`a\b`, [String.raw`a\b`, String.raw`a\\b`]), [String.raw`a\b`]);
+  // Each alternative is tiered on its own, against all the names.
+  assert.deepEqual(select('&lt;|x', ['<', 'x', '&lt;']), ['&lt;', 'x']);
+  assert.deepEqual(select('&lt;|x', ['<', 'x']), ['<', 'x']);
+  assert.deepEqual(select('&lt;|&gt;|x', ['<', '&gt;', 'x']), ['<', '&gt;', 'x']);
+  // Duplicate candidates are one name, and nothing selects nothing.
+  assert.deepEqual(select('x', ['x', 'x']), ['x']);
+  assert.deepEqual(select('y', ['x']), []);
 });
 
 test('JavaScript names decode octal string escapes and identifier Unicode escapes', async () => {
@@ -297,8 +344,8 @@ class D { m() {} }`;
   const dir = await project({'a.js': source});
   try {
     assert.deepEqual(names(dir, '--path', 'a.js'), [
-      // \0 is the NUL character, which public JSON text shows as \u0000.
-      'o.octA', String.raw`o.['z\u0000']`, 'o.n8', 'o.abc', 'o.abc2', 'o.xb', 'C.priv', 'C.#q', 'foo', 'bar', 'obj.prop', 'D.m',
+      // \0 is the NUL character, kept raw in the name (JSON text escapes it as \u0000).
+      'o.octA', "o.['z\x00']", 'o.n8', 'o.abc', 'o.abc2', 'o.xb', 'C.priv', 'C.#q', 'foo', 'bar', 'obj.prop', 'D.m',
     ]);
     assert.deepEqual(names(dir, '--path', 'a.js', '--filter', 'abc|foo|octA'), ['o.octA', 'o.abc', 'foo']);
   } finally { await rm(dir, {recursive: true, force: true}); }

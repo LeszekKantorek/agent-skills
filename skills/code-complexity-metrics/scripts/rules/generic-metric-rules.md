@@ -1,6 +1,6 @@
 # Generic metric rules
 
-Rules version: **3.4**.
+Rules version: **3.5**.
 
 The shared rules and the relevant language document form one scoring profile:
 
@@ -25,7 +25,7 @@ The shared rules and the relevant language document form one scoring profile:
 * Each outer record has a qualified **name**: the written name or binding of the outer, preceded by the names of the enclosing scopes that are not functions. The language documents define the scopes and separators.
 * An outer without a written name or binding is **anonymous** and is named `(anonymous@line:column)`, using the 1-based line and UTF-16 column of its start, as in its location. Within a named scope it receives the scope prefix, for example `Worker.(anonymous@9:3)`.
 * Names are not unique. Nested functions have no records and therefore no names.
-* Report filters (`--filter` selects, then `--exclude` removes) split a name into segments at `::` and `.` outside `<...>`, `(...)` and `[...]`; a quoted key directly after `[` is opaque, while other quotes, such as Rust lifetimes in `[&'a str]`, are ordinary characters. A pattern matches a contiguous run of whole segments. The pattern is tried as written and with Markdown backslash escapes and the entities `&lt;`, `&gt;`, `&amp;` and `&#N;` decoded, against both the name and its public JSON/CSV text, so a name copied from any output format matches. Whitespace around each `|` alternative is ignored. A blank pattern, alternative or segment, as written or after decoding (`a.`, `::`, `&#32;`), is an error.
+* Report filters (`--filter` selects, then `--exclude` removes) split a name into segments at `::` and `.` outside `<...>`, `(...)` and `[...]`; a quoted key directly after `[` is opaque, while other quotes, such as Rust lifetimes in `[&'a str]`, are ordinary characters. A pattern matches a contiguous run of whole segments. Patterns are compared with the raw names, which is what JSON and CSV show. Each `|` alternative is tried as written first; only when it selects no function at all is it read as Markdown, with backslash escapes and the entities `&lt;`, `&gt;`, `&amp;` and `&#N;` decoded. So a name copied from any output format selects exactly its function, and an alternative that is itself a name wins over its Markdown reading. Whitespace around each `|` alternative is ignored. A blank pattern, alternative or segment, as written or after decoding (`a.`, `::`, `&#32;`), is an error.
 
 Table examples use pseudocode; `outer`, `select`, and `closure` denote language-independent constructs. Points describe only the named construct unless the rule specifies a total. Language documents map syntax to these rules and define exceptions.
 

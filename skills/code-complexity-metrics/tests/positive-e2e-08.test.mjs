@@ -139,7 +139,7 @@ for (const [language, file, source, expected] of cases) {
         } else if (format === 'csv') {
           const row = output.stdout.split('\n').find(line => line.startsWith(`${qualified},`));
           assert.ok(row);
-          assert.equal(row.split(',')[2], String(expected));
+          assert.equal(row.split(',')[3], String(expected));
         } else {
           const row = output.stdout.split('\n').map(explainRow).find(row => row?.fragment === source);
           assert.equal(row?.cognitive, expected);

@@ -12,7 +12,7 @@ test('empty explain prints only the report header and metadata', () => {
     '',
     'Version: 20261122.0.0',
     '',
-    'Rules version: 3.4',
+    'Rules version: 3.5',
     '',
     '',
   ].join('\n'));
@@ -49,8 +49,8 @@ test('CSV quotes name and location delimiters with the metric columns', async ()
     const result = run(dir, '--path', 'a,b.js', '--format', 'csv');
     assert.equal(result.status, 0, result.stderr);
     assert.deepEqual(result.stdout.split('\n').slice(4), [
-      'Name,Location,Cognitive,Halstead Volume,Error',
-      `"o.['save,x']","a,b.js:1:12:12",0,0.00,None`,
+      'Name,Location,End Line,Cognitive,Halstead Volume,Error',
+      `"o.['save,x']","a,b.js:1:12",1,0,0.00,None`,
       '',
     ]);
   } finally {
@@ -92,10 +92,11 @@ test('JSON, CSV, Markdown and explain agree on metrics for Rust and JavaScript',
 
     const report = JSON.parse(json.stdout);
     const columns = ['Name', 'Location', 'Cognitive', 'Halstead Volume', 'Error'];
+    const csvColumns = ['Name', 'Location', 'End Line', 'Cognitive', 'Halstead Volume', 'Error'];
     const csvLines = csv.stdout.trimEnd().split('\n');
     const mdLines = md.stdout.split('\n').filter(line => line.startsWith('| '));
     const mdCells = line => line.split('|').slice(1, -1).map(cell => cell.trim());
-    assert.deepEqual(csvLines[4].split(','), columns);
+    assert.deepEqual(csvLines[4].split(','), csvColumns);
     assert.deepEqual(mdCells(mdLines[0]), columns);
     const summary = 'Files: 2 · Functions: 6 of 12';
     assert.equal(md.stdout.split('\n')[2], summary);
@@ -113,7 +114,7 @@ test('JSON, CSV, Markdown and explain agree on metrics for Rust and JavaScript',
       const {n1, n2, eta1, eta2} = f.halstead_counts;
       const values = [f.name, f.location, cognitive, volume.toFixed(2), 'None'].map(String);
       assert.deepEqual(mdCells(mdLines[index + 2]), values);
-      assert.deepEqual(csvLines[index + 5].split(','), values);
+      assert.deepEqual(csvLines[index + 5].split(','), [values[0], values[1], String(f.end_line), ...values.slice(2)]);
       assert.deepEqual(sections[index].split('\n').slice(0, 4), [
         `${f.name} — ${f.location}`,
         `Cognitive: ${cognitive}`,
@@ -145,7 +146,8 @@ test('Markdown and CSV always show Error and preserve diagnostics in JSON and st
     const report = JSON.parse(json.stdout);
     assert.equal(report.functions.length, 0);
     assert.equal(report.diagnostics[0].name, 'a::bad');
-    assert.equal(report.diagnostics[0].location, 'a.rs:1:10:17');
+    assert.equal(report.diagnostics[0].location, 'a.rs:1:10');
+    assert.equal(report.diagnostics[0].end_line, 1);
 
     for (const filter of ['bad', 'good', 'none']) {
       const md = run(dir, '--path', 'a.rs', '--filter', filter, '--format', 'markdown');
@@ -153,7 +155,7 @@ test('Markdown and CSV always show Error and preserve diagnostics in JSON and st
       assert.equal(md.status, 1);
       assert.equal(csv.status, 1);
       assert.match(md.stdout, /^\| Name \| Location \| Cognitive \| Halstead Volume \| Error \|$/m);
-      assert.match(csv.stdout, /^Name,Location,Cognitive,Halstead Volume,Error$/m);
+      assert.match(csv.stdout, /^Name,Location,End Line,Cognitive,Halstead Volume,Error$/m);
       assert.match(md.stdout, /Analysis errors/);
       assert.match(csv.stdout, /Analysis errors/);
       assert.doesNotMatch(md.stdout, /## Diagnostics/);
@@ -188,7 +190,8 @@ test('ownerless errors remain visible with no records in all formats', async () 
         const report = JSON.parse(result.stdout);
         assert.deepEqual(report.functions, []);
         assert.equal(report.diagnostics[0].name, null);
-        assert.equal(report.diagnostics[0].location, 'input.xyz:0:0:null');
+        assert.equal(report.diagnostics[0].location, 'input.xyz');
+        assert.equal(report.diagnostics[0].end_line, null);
         assert.equal(report.summary.function_discovery_complete, false);
       } else {
         assert.match(result.stdout, /Function discovery: incomplete · Analysis errors/);
@@ -212,8 +215,8 @@ test('quoted method and anonymous callback use one location across formats and f
     for (const result of [json, md, csv, explain]) assert.equal(result.status, 0, result.stderr);
     const functions = JSON.parse(json.stdout).functions;
     const expected = [
-      ["o.['foo:bar']", `a.js:1:${source.indexOf('"foo:bar"') + 1}:${'"foo:bar"(){}'.length}`],
-      [`(anonymous@1:${source.indexOf('()=>{}') + 1})`, `a.js:1:${source.indexOf('()=>{}') + 1}:${'()=>{}'.length}`],
+      ["o.['foo:bar']", `a.js:1:${source.indexOf('"foo:bar"') + 1}`],
+      [`(anonymous@1:${source.indexOf('()=>{}') + 1})`, `a.js:1:${source.indexOf('()=>{}') + 1}`],
     ];
     assert.deepEqual(functions.map(({name, location}) => [name, location]), expected);
     const decode = text => text.replace(/\\([\\`*_\[\]()|!~#])/g, '$1').replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&');
@@ -221,7 +224,7 @@ test('quoted method and anonymous callback use one location across formats and f
     assert.deepEqual(rows, expected);
     const csvRows = csv.stdout.trimEnd().split('\n').slice(5);
     const scores = '0,0.00,None';
-    assert.deepEqual(csvRows, expected.map(([name, location]) => `${name},${location},${scores}`));
+    assert.deepEqual(csvRows, expected.map(([name, location]) => `${name},${location},1,${scores}`));
     const headings = [...explain.stdout.matchAll(/^## (.*?) — (.*?)$/gm)].map(match => match.slice(1).map(decode));
     assert.deepEqual(headings, expected);
     assert.deepEqual(JSON.parse(run(dir, '--path', 'a.js', '--filter', '(anonymous)').stdout).functions, []);
@@ -242,7 +245,8 @@ test('filtering a nested name keeps diagnostics on its outer function', async ()
     assert.deepEqual(report.functions, []);
     assert.equal(report.diagnostics.length, 1);
     assert.equal(report.diagnostics[0].name, 'outer');
-    assert.equal(report.diagnostics[0].location, 'nested.js:1:45:4');
+    assert.equal(report.diagnostics[0].location, 'nested.js:1:45');
+    assert.equal(report.diagnostics[0].end_line, 1);
     assert.match(report.diagnostics[0].error, /^javascript-unsupported-syntax:/);
   } finally { await rm(dir, {recursive:true, force:true}); }
 });

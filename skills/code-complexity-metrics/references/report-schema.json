@@ -5,7 +5,8 @@
   "$defs": {
     "sourceLocation": {
       "type": "string",
-      "pattern": "^(?:[^\\\\\\x00-\\x1F\\x7F-\\x9F\\u2028\\u2029]|\\\\\\\\|\\\\[rnt]|\\\\u(?:00(?:0[0-8BCEF]|1[0-9A-F]|7F|8[0-9A-F]|9[0-9A-F])|202[89]))+:[1-9][0-9]*:[1-9][0-9]*:[0-9]+(?![\\s\\S])"
+      "pattern": "^[\\s\\S]+:[1-9][0-9]*:[1-9][0-9]*(?![\\s\\S])",
+      "description": "file:line:column, the raw path of the file and the 1-based start of the function; read the two numbers from the right."
     }
   },
   "properties": {
@@ -14,7 +15,7 @@
       "description": "Version of the application that produced the report."
     },
     "rules_version": {
-      "const": "3.4",
+      "const": "3.5",
       "description": "Version of the scoring rules the metrics follow (SKILL.md and scripts/rules/)."
     },
     "summary": {
@@ -63,8 +64,8 @@
         "properties": {
           "fileId": {
             "type": "string",
-            "pattern": "^(?:[A-Za-z]:(?:/|\\\\\\\\)|/|\\\\\\\\\\\\\\\\)(?:[^\\\\\\x00-\\x1F\\x7F-\\x9F\\u2028\\u2029]|\\\\\\\\|\\\\[rnt]|\\\\u(?:00(?:0[0-8BCEF]|1[0-9A-F]|7F|8[0-9A-F]|9[0-9A-F])|202[89]))*(?![\\s\\S])",
-            "description": "Absolute input path with presentation-encoded backslashes."
+            "pattern": "^(?:[A-Za-z]:[\\\\/]|/|\\\\\\\\)[\\s\\S]*(?![\\s\\S])",
+            "description": "Absolute input path, raw: a Windows path has single backslashes once the JSON is parsed."
           },
           "analyzed": {
             "type": "boolean"
@@ -92,6 +93,11 @@
             "description": "Qualified name, e.g. telemetry::SelectedHeading::new, <Heading as Display>::fmt, Worker.get size or Worker.(anonymous@9:3). Anonymous functions are (anonymous@line:column)."
           },
           "location": {"$ref": "#/$defs/sourceLocation"},
+          "end_line": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The last line of the function, counted from 1; equal to the line in location for a one-line function."
+          },
           "metrics": {
             "type": "object",
             "properties": {
@@ -164,6 +170,7 @@
         "required": [
           "name",
           "location",
+          "end_line",
           "metrics",
           "halstead_counts",
           "error"
@@ -230,14 +237,23 @@
           },
           "location": {
             "type": "string",
-            "pattern": "^(?:[^\\\\\\x00-\\x1F\\x7F-\\x9F\\u2028\\u2029]|\\\\\\\\|\\\\[rnt]|\\\\u(?:00(?:0[0-8BCEF]|1[0-9A-F]|7F|8[0-9A-F]|9[0-9A-F])|202[89]))+:(?:[1-9][0-9]*:[1-9][0-9]*:[0-9]+|0:0:(?:[0-9]+|null))(?![\\s\\S])",
-            "description": "Position of the error itself, as file:line:column:length; file:0:0:length when the diagnostic has no position."
+            "minLength": 1,
+            "description": "Position of the error itself, as file:line:column with the raw path of the file; the path alone when the diagnostic has no position (it concerns the whole file)."
+          },
+          "end_line": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "The last line of the error, counted from 1; null when the diagnostic has no position (location is the path alone)."
           }
         },
         "required": [
           "error",
           "name",
-          "location"
+          "location",
+          "end_line"
         ],
         "additionalProperties": false,
         "anyOf": [
@@ -248,7 +264,10 @@
                 "minLength": 1
               },
               "location": {
-                "pattern": "^(?:[^\\\\\\x00-\\x1F\\x7F-\\x9F\\u2028\\u2029]|\\\\\\\\|\\\\[rnt]|\\\\u(?:00(?:0[0-8BCEF]|1[0-9A-F]|7F|8[0-9A-F]|9[0-9A-F])|202[89]))+:[1-9][0-9]*:[1-9][0-9]*:[0-9]+(?![\\s\\S])"
+                "pattern": "^[\\s\\S]+:[1-9][0-9]*:[1-9][0-9]*(?![\\s\\S])"
+              },
+              "end_line": {
+                "type": "integer"
               }
             }
           },

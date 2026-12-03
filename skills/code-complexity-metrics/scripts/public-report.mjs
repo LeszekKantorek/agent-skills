@@ -6,9 +6,18 @@ const applicationVersion = JSON.parse(readFileSync(new URL('../package.json', im
 
 const compare = (a, b) => a === b ? 0 : a === null ? -1 : b === null ? 1 : a < b ? -1 : 1;
 
-// Encode the original characters in one pass; renderers must not repeat it.
-const publicText = value => value === null ? null : value.replace(/[\\\x00-\x1f\x7f-\x9f\u2028\u2029]/g, char => {
-  if (char === '\\') return '\\\\';
+// The report holds raw values. Each renderer encodes only what its own format
+// needs: JSON.stringify escapes JSON, csvCell quotes CSV and cell() escapes
+// Markdown. Text written to a terminal or as one line of source is passed
+// through escapeControls.
+const controlCharacters = /[\x00-\x1f\x7f-\x9f\u2028\u2029]/g;
+
+/**
+ * Replace control characters, line and paragraph separators by `\n`, `\t` or
+ * `\uXXXX` so that the text stays on one line and cannot drive a terminal.
+ * Backslashes stay as they are: this is for people to read, not to decode.
+ */
+export const escapeControls = value => value.replace(controlCharacters, char => {
   if (char === '\r') return '\\r';
   if (char === '\n') return '\\n';
   if (char === '\t') return '\\t';
@@ -34,12 +43,17 @@ function displayPath(fileId) {
   return path.sep === '\\' ? displayed.replaceAll('\\', '/') : displayed;
 }
 const errorText = diagnostic => [diagnostic.code, diagnostic.message].filter(Boolean).join(': ');
-const globalDiagnosticText = diagnostic => publicText(errorText(diagnostic));
+const globalDiagnosticText = diagnostic => escapeControls(errorText(diagnostic));
 function compareDiagnostics(a, b) {
   return compare(a.path, b.path) || a.row - b.row || a.column - b.column
-    || (a.length === null ? b.length === null ? 0 : 1 : b.length === null ? -1 : a.length - b.length)
+    || (a.end_line === null ? b.end_line === null ? 0 : 1 : b.end_line === null ? -1 : a.end_line - b.end_line)
     || compare(a.error, b.error) || compare(a.name, b.name);
 }
+
+// The last line of a range, counted from 1. A range that ends at the very start
+// of a line (it includes the line break before) ends on the line before.
+const endLineOf = ({startPosition, endPosition, startIndex, endIndex}) =>
+  endPosition.column === 0 && endPosition.row > startPosition.row && endIndex > startIndex ? endPosition.row : endPosition.row + 1;
 
 // End index of the `[...]` group opening at `start`. A quote directly after `[`
 // opens a quoted JavaScript key whose text is opaque, so ['p(q'] or ['a]b'] stays
@@ -108,21 +122,34 @@ const segmentMatches = (pattern, segment) => pattern === segment || /^[gs]et /.t
 
 const unique = values => [...new Set(values)];
 
+// Does a run of whole name segments equal the pattern's segments?
+const containsRun = (pattern, segments) => {
+  for (let start = 0; start + pattern.length <= segments.length; start++) {
+    if (pattern.every((part, offset) => segmentMatches(part, segments[start + offset]))) return true;
+  }
+  return false;
+};
+
 /**
- * Each `|` alternative matches a contiguous run of whole name segments. A name
- * copied from any output format selects it: the pattern is tried as written and
- * with Markdown escapes decoded, against both the raw name and its public
- * (JSON and CSV) text, whose backslashes and control characters are escaped.
+ * The names selected by a --filter or --exclude pattern. Each `|` alternative
+ * matches a contiguous run of whole name segments of the raw names, which is
+ * what JSON shows. A name copied from CSV is raw too. A name copied from
+ * Markdown has escapes and entities, so an alternative that selects no name as
+ * written is read once more with them decoded. An alternative that is itself a
+ * name therefore wins over its Markdown reading.
  */
-export function nameMatcher(filter) {
-  const alternatives = filterAlternatives(filter).flatMap(pattern => unique([pattern, markdownText(pattern)])).map(nameSegments);
-  return name => unique([name, publicText(name)]).map(nameSegments).some(segments =>
-    alternatives.some(pattern => {
-      for (let start = 0; start + pattern.length <= segments.length; start++) {
-        if (pattern.every((part, offset) => segmentMatches(part, segments[start + offset]))) return true;
-      }
-      return false;
-    }));
+export function matchingNames(filter, names) {
+  const candidates = unique(names).map(name => [name, nameSegments(name)]);
+  const matched = new Set();
+  for (const alternative of filterAlternatives(filter)) {
+    for (const form of unique([alternative, markdownText(alternative)])) {
+      const pattern = nameSegments(form);
+      const hits = candidates.filter(([, segments]) => containsRun(pattern, segments));
+      for (const [name] of hits) matched.add(name);
+      if (hits.length) break;
+    }
+  }
+  return matched;
 }
 
 /**
@@ -170,37 +197,38 @@ export function makeReport(aggregate, filter, exclude, {sort, top} = {}) {
   const ordered = [...aggregate.functions].sort((a, b) =>
     compare(a.fileId, b.fileId) || a.rootRange.startIndex - b.rootRange.startIndex || compare(a.id, b.id));
   const locations = new Map(ordered.map(record => {
-    const path = publicText(displayPath(record.fileId));
+    const path = displayPath(record.fileId);
     const range = record.rootRange;
     const row = range.startPosition.row + 1;
     const column = range.startPosition.column + 1;
-    const length = range.endIndex - range.startIndex;
-    return [record.id, { path, row, column, length, name: publicText(record.name),
-      location: `${path}:${row}:${column}:${length}` }];
+    return [record.id, { path, row, column, name: record.name, location: `${path}:${row}:${column}`, end_line: endLineOf(range) }];
   }));
-  const functionLocationsById = new Map([...locations].map(([id, { name, location }]) => [id, { name, location }]));
-  const matches = filter === undefined ? null : nameMatcher(filter);
-  const excluded = exclude === undefined ? null : nameMatcher(exclude);
-  const matching = ordered.filter(record => (!matches || matches(record.name)) && !(excluded && excluded(record.name)));
+  const functionLocationsById = new Map([...locations].map(([id, { name, location, end_line }]) => [id, { name, location, end_line }]));
+  // Filter and exclude each look at every function name, so that neither
+  // depends on the other when they read a pattern as written or as Markdown.
+  const names = ordered.map(record => record.name);
+  const matches = filter === undefined ? null : matchingNames(filter, names);
+  const excluded = exclude === undefined ? null : matchingNames(exclude, names);
+  const matching = ordered.filter(record => (!matches || matches.has(record.name)) && !excluded?.has(record.name));
   const selected = sortedBy(matching, sort).slice(0, top);
   // A diagnostic names its owning function, if any, but is located at the error
-  // itself. Without a range it falls back to the function, or to the whole file.
+  // itself. Without a range it falls back to the function, or to the whole file,
+  // which is located by its path alone and has no end_line.
   const diagnostics = aggregate.diagnostics.map(diagnostic => {
-    const error = publicText(errorText(diagnostic));
-    if (diagnostic.fileId === null) return { path: null, row: 0, column: 0, length: null, location: null, name: null, error };
+    const error = errorText(diagnostic);
+    if (diagnostic.fileId === null) return { path: null, row: 0, column: 0, end_line: null, location: null, name: null, error };
     const outer = locations.get(diagnostic.owner);
-    const path = outer?.path ?? publicText(displayPath(diagnostic.fileId));
+    const path = outer?.path ?? displayPath(diagnostic.fileId);
     const name = outer?.name ?? null;
     const {range} = diagnostic;
     if (range) {
-      const row = range.startPosition.row + 1, column = range.startPosition.column + 1, length = range.endIndex - range.startIndex;
-      return { path, row, column, length, location: `${path}:${row}:${column}:${length}`, name, error };
+      const row = range.startPosition.row + 1, column = range.startPosition.column + 1;
+      return { path, row, column, end_line: endLineOf(range), location: `${path}:${row}:${column}`, name, error };
     }
     if (outer) return { ...outer, error };
-    const length = aggregate.sources.get(diagnostic.fileId)?.source?.length ?? null;
-    return { path, row: 0, column: 0, length, location: `${path}:0:0:${length}`, name, error };
+    return { path, row: 0, column: 0, end_line: null, location: path, name, error };
   }).sort(compareDiagnostics);
-  const publicDiagnostics = diagnostics.filter(d => d.location !== null).map(({ error, name, location }) => ({ error, name, location }));
+  const publicDiagnostics = diagnostics.filter(d => d.location !== null).map(({ error, name, location, end_line }) => ({ error, name, location, end_line }));
   const functions = selected.map(record => {
     const {volume, ...counts} = record.halstead;
     // The metrics of a function with an error are unknown, not zero.
@@ -209,12 +237,12 @@ export function makeReport(aggregate, filter, exclude, {sort, top} = {}) {
       ...functionLocationsById.get(record.id),
       metrics: {cognitive_complexity: failed ? null : record.metrics.cognitive, halstead_volume: failed ? null : volume},
       halstead_counts: failed ? null : counts,
-      error: failed ? publicText(errorText(record.error)) : null,
+      error: failed ? errorText(record.error) : null,
     };
   });
   return {
     report: {
-      version: publicText(applicationVersion),
+      version: applicationVersion,
       rules_version: rulesVersion,
       summary: {
         files: aggregate.files.length,
@@ -224,8 +252,7 @@ export function makeReport(aggregate, filter, exclude, {sort, top} = {}) {
         function_discovery_complete: aggregate.functionDiscoveryComplete,
         has_errors: aggregate.hasErrors,
       },
-      files: [...aggregate.files].sort((a, b) => compare(a.fileId, b.fileId))
-        .map(file => ({ ...file, fileId: publicText(file.fileId) })),
+      files: [...aggregate.files].sort((a, b) => compare(a.fileId, b.fileId)),
       functions,
       diagnostics: publicDiagnostics,
     },
@@ -236,9 +263,13 @@ export function makeReport(aggregate, filter, exclude, {sort, top} = {}) {
 // An unknown metric is an em dash in Markdown and an empty field in CSV.
 const label = (value, missing = '—') => value === null ? missing : String(value);
 const volumeLabel = (value, missing = '—') => value === null ? missing : value.toFixed(2);
+// Markdown text: punctuation is backslash-escaped and control characters, which
+// would break a table row or heading, become numeric character references
+// (`&#10;`) after the other escapes, so that decoding restores the raw text.
 const cell = value => String(value)
   .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
   .replace(/[\\`*_\[\]()|!~#]/g, '\\$&')
+  .replace(controlCharacters, char => `&#${char.charCodeAt(0)};`)
   .replace(/^\s+|\s+$/gu, whitespace => [...whitespace].map(char => `&#${char.codePointAt(0)};`).join(''));
 function functionNameCell(value) {
   // Underscores between letters or digits cannot delimit Markdown emphasis.
@@ -249,6 +280,9 @@ const headerCell = (value, encode = cell) => encode(value).replaceAll('—', '&#
 // A diagnostic is itself a list item; protect its first text from becoming a
 // nested list marker when a relative file path begins with Markdown syntax.
 const diagnosticLocation = value => cell(value).replace(/^([-+])/, '\\$1').replace(/^(\d+)\./, '$1\\.');
+// RFC 4180: a field with a comma, a double quote or a line break is quoted and
+// its quotes are doubled. Nothing else is encoded, so a name copied from the
+// CSV is the raw name; a quoted line break stays inside its field.
 function csvCell(value) {
   const text = String(value ?? '');
   return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
@@ -268,27 +302,33 @@ function compactSummary({summary}) {
   return parts.join(' · ');
 }
 
-const versionLines = report => [`Version: ${report.version}`, `Rules version: ${report.rules_version}`];
+const versionLines = (report, encode = String) => [`Version: ${encode(report.version)}`, `Rules version: ${report.rules_version}`];
 export function diagnosticText(report) {
-  return report.diagnostics.map(diagnostic =>
-    `${diagnostic.location}: ${diagnostic.error}${diagnostic.name === null ? '' : ` (${diagnostic.name})`}`).join('\n');
+  return report.diagnostics.map(diagnostic => escapeControls(
+    `${diagnostic.location}: ${diagnostic.error}${diagnostic.name === null ? '' : ` (${diagnostic.name})`}`)).join('\n');
 }
 
 const metricColumns = ['Name', 'Location', 'Cognitive', 'Halstead Volume'];
 
-function summaryTable(report, encodeText = String, encodeName = encodeText, missing = '—') {
-  const columns = [...metricColumns, 'Error'];
+// The table of functions in Markdown and CSV. Only CSV has the End Line column.
+function summaryTable(report, encodeText = String, encodeName = encodeText, missing = '—', endLine = false) {
+  const columns = endLine ? ['Name', 'Location', 'End Line', 'Cognitive', 'Halstead Volume', 'Error'] : [...metricColumns, 'Error'];
   const rows = report.functions.map(record => {
     const {cognitive_complexity: cognitive, halstead_volume: volume} = record.metrics;
-    return [encodeName(record.name), encodeText(record.location), label(cognitive, missing),
-      volumeLabel(volume, missing), encodeText(record.error ?? 'None')];
+    return [encodeName(record.name), encodeText(record.location), ...endLine ? [record.end_line] : [],
+      label(cognitive, missing), volumeLabel(volume, missing), encodeText(record.error ?? 'None')];
   });
   return {columns, rows};
 }
 
+// JSON.stringify escapes quotes, backslashes and the controls below U+0020; the
+// rest of the control range is escaped too, so the text is safe on a terminal.
+export const json = report => JSON.stringify(report, null, 2).replace(/[\x7f-\x9f\u2028\u2029]/g,
+  char => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`) + '\n';
+
 export function csv(report) {
-  const {columns, rows} = summaryTable(report, String, String, '');
-  const lines = ['# Code Complexity Metrics', `# ${compactSummary(report)}`, ...versionLines(report).map(line => `# ${line}`), columns.join(',')];
+  const {columns, rows} = summaryTable(report, String, String, '', true);
+  const lines = ['# Code Complexity Metrics', `# ${compactSummary(report)}`, ...versionLines(report, escapeControls).map(line => `# ${line}`), columns.join(',')];
   for (const values of rows) lines.push(values.map(csvCell).join(','));
   return lines.join('\n') + '\n';
 }
@@ -391,7 +431,7 @@ function renderExplain(record, aggregate) {
   }
   function rowError(row) {
     const errors = record.errorRows?.get(row);
-    return errors ? ` // error: ${[...new Set(errors.map(d => publicText(errorText(d))))].join('; ')}` : '';
+    return errors ? ` // error: ${[...new Set(errors.map(d => escapeControls(errorText(d))))].join('; ')}` : '';
   }
   let output = '';
   for (const group of groups) {
@@ -420,7 +460,7 @@ function renderExplain(record, aggregate) {
 
 export function markdown(report, selected, aggregate, explain = false) {
   const summary = explain ? explainSummary(report) : compactSummary(report);
-  let output = `# Code Complexity Metrics\n\n${summary}\n\n${versionLines(report).join('\n\n')}\n\n`;
+  let output = `# Code Complexity Metrics\n\n${summary}\n\n${versionLines(report, cell).join('\n\n')}\n\n`;
   if (!explain) {
     const {columns, rows} = summaryTable(report, cell, functionNameCell);
     const alignment = columns.map((column, index) => index < 2 || column === 'Error' ? '---' : '---:');

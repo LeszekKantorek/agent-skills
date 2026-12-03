@@ -31,9 +31,10 @@ test('prepares locations for every outer before filtering and preserves selected
   const hidden = record('3', file, 'g', source.length, source.length, 1, 14);
   const result = makeReport(aggregate([hidden, second, first]), 'f');
   assert.deepEqual(result.selected, [first, second]);
-  assert.deepEqual(result.report.functions.map(item => item.location), ['sample.js:1:4:14', 'sample.js:2:1:14']);
-  assert.deepEqual(result.functionLocationsById.get('1'), { name: 'f', location: 'sample.js:1:4:14' });
-  assert.deepEqual(result.functionLocationsById.get('3'), { name: 'g', location: 'sample.js:2:15:0' });
+  assert.deepEqual(result.report.functions.map(item => item.location), ['sample.js:1:4', 'sample.js:2:1']);
+  assert.deepEqual(result.report.functions.map(item => item.end_line), [1, 2]);
+  assert.deepEqual(result.functionLocationsById.get('1'), { name: 'f', location: 'sample.js:1:4', end_line: 1 });
+  assert.deepEqual(result.functionLocationsById.get('3'), { name: 'g', location: 'sample.js:2:15', end_line: 2 });
 });
 
 test('uses native Windows paths for same-drive, different-drive and UNC locations', { skip: process.platform !== 'win32' }, () => {
@@ -41,7 +42,7 @@ test('uses native Windows paths for same-drive, different-drive and UNC location
   const otherDrive = cwdRoot[0].toUpperCase() === 'Z' ? 'Y:' : 'Z:';
   const files = [path.join(process.cwd(), 'nested', 'a.js'), `${otherDrive}\\dir\\b.js`, '\\\\server\\share\\c.js'];
   const locations = files.map((file, index) => makeReport(aggregate([record(String(index), file, 'f', 0, 1, 0, 0)])).report.functions[0].location);
-  assert.deepEqual(locations, ['nested/a.js:1:1:1', `${otherDrive}/dir/b.js:1:1:1`, '//server/share/c.js:1:1:1']);
+  assert.deepEqual(locations, ['nested/a.js:1:1', `${otherDrive}/dir/b.js:1:1`, '//server/share/c.js:1:1']);
 });
 
 test('display paths preserve UNC share roots and POSIX literal backslashes', () => {
@@ -82,7 +83,7 @@ test('CLI makes a namespaced same-drive source relative to its working directory
     const cli = fileURLToPath(new URL('../scripts/measure.mjs', import.meta.url));
     const result = spawnSync(process.execPath, [cli, '--path', path.toNamespacedPath(file)], { cwd: dir, encoding: 'utf8' });
     assert.equal(result.status, 0, result.stderr);
-    assert.equal(JSON.parse(result.stdout).functions[0].location, 'f.js:1:1:14');
+    assert.equal(JSON.parse(result.stdout).functions[0].location, 'f.js:1:1');
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

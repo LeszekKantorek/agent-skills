@@ -5,7 +5,7 @@ import { inputFiles, languageFor } from './input-files.mjs';
 import { parse } from './parser.mjs';
 import { analyzerFor } from './analyzers/registry.mjs';
 import { aggregate } from './aggregation.mjs';
-import { makeReport, markdown, csv, diagnosticText, globalDiagnosticText, checkPattern, sortMetrics } from './public-report.mjs';
+import { makeReport, markdown, csv, json, diagnosticText, globalDiagnosticText, checkPattern, sortMetrics, escapeControls } from './public-report.mjs';
 
 const usage = `Usage:
   node measure.mjs [options]
@@ -44,9 +44,11 @@ Patterns (--filter, --exclude):
 
 Output formats:
   json      Full report: summary, files, functions with Halstead counts, and
-            diagnostics.
+            diagnostics. Raw values; a location is file:line:column and
+            end_line is the last line of the function.
   markdown  Summary and a table of functions.
-  csv       Metadata lines starting with #, then one row per function.
+  csv       Metadata lines starting with #, then one row per function with
+            its End Line.
   Every format shows the version and the rules version. Functions are in file
   order unless --sort is given; --sort and --top apply to every format and to
   --explain. Diagnostics are not affected by --filter, --exclude, --sort or
@@ -245,12 +247,12 @@ async function main() {
     return;
   }
   const output = options.explain || options.format === 'markdown' ? markdown(report, selected, aggregateResult, options.explain)
-    : options.format === 'csv' ? csv(report) : JSON.stringify(report, null, 2) + '\n';
+    : options.format === 'csv' ? csv(report) : json(report);
   if (options.output !== undefined) await writeSafely(options.output, files, output);
   else process.stdout.write(output);
   if (report.summary.has_errors) process.exitCode = 1;
 }
 main().catch(error => {
-  process.stderr.write(`${error.message}\n${error instanceof UsageError ? 'Run with --help for usage.\n' : ''}`);
+  process.stderr.write(`${escapeControls(error.message)}\n${error instanceof UsageError ? 'Run with --help for usage.\n' : ''}`);
   process.exitCode = 1;
 });

@@ -9,22 +9,22 @@ import { makeReport } from '../scripts/public-report.mjs';
 const script = fileURLToPath(new URL('../scripts/measure.mjs', import.meta.url));
 const run = (cwd, args, nodeArgs = []) => spawnSync(process.execPath, [...nodeArgs, script, ...args], { cwd, encoding: 'utf8' });
 const halstead = { volume: 0, n1: 0, n2: 0, eta1: 0, eta2: 0 };
-const rec = (id, row, column, length, name = id) => ({ id, name, fileId: path.resolve('a.js'), rootRange: { startIndex: row * 100 + column, endIndex: row * 100 + column + length, startPosition: { row: row - 1, column: column - 1 } }, metrics: { cognitive: 0 }, halstead });
+const rec = (id, row, column, length, name = id, endRow = row) => ({ id, name, fileId: path.resolve('a.js'), rootRange: { startIndex: row * 100 + column, endIndex: row * 100 + column + length, startPosition: { row: row - 1, column: column - 1 }, endPosition: { row: endRow - 1, column: column - 1 + length } }, metrics: { cognitive: 0 }, halstead });
 const diag = (owner, code, fileId = path.resolve('a.js')) => ({ owner, code, message: 'problem', fileId, category: 'parse' });
-test('projects and sorts diagnostics numerically before filtering, with file lengths', () => {
+test('projects and sorts diagnostics numerically before filtering, with end lines', () => {
   const functions = [rec('ten',10,1,2), rec('two',2,10,3), rec('short',2,2,1)];
   const diagnostics = [diag('ten','z'),diag('two','x'),diag('short','b'),diag('short','a'),diag(null,'file'),diag(null,'missing',path.resolve('b.js'))];
   const input = { functions, diagnostics, sources: new Map([[path.resolve('a.js'), { source: '😀' }]]), files: [], hasErrors: true, functionDiscoveryComplete: false };
   const report = makeReport(input, 'no-match').report;
   assert.deepEqual(report.functions, []);
-  assert.deepEqual(Object.keys(makeReport(input).report.functions[0]), ['name','location','metrics','halstead_counts','error']);
+  assert.deepEqual(Object.keys(makeReport(input).report.functions[0]), ['name','location','end_line','metrics','halstead_counts','error']);
   assert.deepEqual(report.diagnostics, [
-    { error:'file: problem',name:null,location:'a.js:0:0:2' },
-    { error:'a: problem',name:'short',location:'a.js:2:2:1' },
-    { error:'b: problem',name:'short',location:'a.js:2:2:1' },
-    { error:'x: problem',name:'two',location:'a.js:2:10:3' },
-    { error:'z: problem',name:'ten',location:'a.js:10:1:2' },
-    { error:'missing: problem',name:null,location:'b.js:0:0:null' },
+    { error:'file: problem',name:null,location:'a.js',end_line:null },
+    { error:'a: problem',name:'short',location:'a.js:2:2',end_line:2 },
+    { error:'b: problem',name:'short',location:'a.js:2:2',end_line:2 },
+    { error:'x: problem',name:'two',location:'a.js:2:10',end_line:2 },
+    { error:'z: problem',name:'ten',location:'a.js:10:1',end_line:10 },
+    { error:'missing: problem',name:null,location:'b.js',end_line:null },
   ]);
   assert.deepEqual(makeReport({ ...input, diagnostics: [...diagnostics].reverse(), functions: [...functions].reverse() }, 'no-match').report, report);
   const mixed = [...diagnostics, { ...diag(null,'READ_ERROR'), category:'input' }, { ...diag(null,'GLOBAL',null), category:'internal' }];
@@ -39,20 +39,20 @@ test('computes each outer location once even for multiple filtered diagnostics',
   sources: new Map(), files: [], hasErrors: true, functionDiscoveryComplete: false };
  const result = makeReport(input, 'unmatched');
  assert.equal(reads, 1); // location is prepared once for this record
- assert.deepEqual(result.report.diagnostics.map(d => [d.name,d.location]), [['outer','a.js:2:3:7'],['outer','a.js:2:3:7']]);
+ assert.deepEqual(result.report.diagnostics.map(d => [d.name,d.location,d.end_line]), [['outer','a.js:2:3',2],['outer','a.js:2:3',2]]);
 });
-test('breaks diagnostic ties by numeric length, then name, with null length last', () => {
- // Synthetic coordinates deliberately share the file-level 0:0 position, so
- // the public comparator is exercised across numeric and unknown lengths.
- const functions = [rec('z',0,0,10,'zeta'), rec('a',0,0,10,'alpha'), rec('n',0,0,10,null), rec('s',0,0,2,'short')];
- const diagnostics = [diag(null,'same'), diag('z','same'), diag('a','same'), diag('n','same'), diag('s','same')];
+test('breaks diagnostic ties by numeric end line, then name, with the file-level diagnostic first', () => {
+ // The functions share one start; the diagnostics inherit their location and end line.
+ const functions = [rec('z',1,1,10,'zeta',5), rec('a',1,1,10,'alpha',5), rec('n',1,1,10,null,5), rec('s',1,1,2,'short',2), rec('t',1,1,2,'tall',12)];
+ const diagnostics = [diag(null,'same'), diag('z','same'), diag('a','same'), diag('n','same'), diag('s','same'), diag('t','same')];
  const input = { functions, diagnostics, sources: new Map(), files: [], hasErrors: true, functionDiscoveryComplete: false };
  const expected = [
-  { error:'same: problem', name:'short', location:'a.js:0:0:2' },
-  { error:'same: problem', name:null, location:'a.js:0:0:10' },
-  { error:'same: problem', name:'alpha', location:'a.js:0:0:10' },
-  { error:'same: problem', name:'zeta', location:'a.js:0:0:10' },
-  { error:'same: problem', name:null, location:'a.js:0:0:null' },
+  { error:'same: problem', name:null, location:'a.js', end_line:null },
+  { error:'same: problem', name:'short', location:'a.js:1:1', end_line:2 },
+  { error:'same: problem', name:null, location:'a.js:1:1', end_line:5 },
+  { error:'same: problem', name:'alpha', location:'a.js:1:1', end_line:5 },
+  { error:'same: problem', name:'zeta', location:'a.js:1:1', end_line:5 },
+  { error:'same: problem', name:'tall', location:'a.js:1:1', end_line:12 },
  ];
  assert.deepEqual(makeReport(input).report.diagnostics, expected);
  assert.deepEqual(makeReport({ ...input, diagnostics: [...diagnostics].reverse() }).report.diagnostics, expected);
@@ -65,15 +65,15 @@ test('CLI preserves partial output and refuses publication on errors', async () 
   await writeFile(path.join(dir,'other.xyz'),'unknown');
   const unsupported = run(dir,['--path','other.xyz']);
   assert.equal(unsupported.status,1);
-  assert.deepEqual(JSON.parse(unsupported.stdout).diagnostics, [{error:'UNSUPPORTED_LANGUAGE: Unsupported language',name:null,location:'other.xyz:0:0:null'}]);
+  assert.deepEqual(JSON.parse(unsupported.stdout).diagnostics, [{error:'UNSUPPORTED_LANGUAGE: Unsupported language',name:null,location:'other.xyz',end_line:null}]);
   const absentUnsupported = run(dir,['--path','absent.xyz']);
   assert.equal(absentUnsupported.status,1); assert.equal(absentUnsupported.stdout,''); assert.match(absentUnsupported.stderr,/READ_ERROR/);
   await writeFile(path.join(dir,'nested.js'),'function outer(){ function nested(){ const x = ; } }');
   const mixed = run(dir,['--path','nested.js','--path','missing.js','--path','other.xyz']);
   assert.equal(mixed.status,1); assert.equal(JSON.parse(mixed.stdout).functions.length,1);
-  assert.match(mixed.stderr,/nested\.js:1:46:1: javascript-parse-error:.*\(outer\)/);
-  assert.match(mixed.stderr,/missing\.js:0:0:null: READ_ERROR/);
-  assert.match(mixed.stderr,/other\.xyz:0:0:null: UNSUPPORTED_LANGUAGE/);
+  assert.match(mixed.stderr,/nested\.js:1:46: javascript-parse-error:.*\(outer\)/);
+  assert.match(mixed.stderr,/^missing\.js: READ_ERROR/m);
+  assert.match(mixed.stderr,/^other\.xyz: UNSUPPORTED_LANGUAGE/m);
   const partial = run(dir,['--path','good.js','--path','bad.js']);
   assert.equal(partial.status,1); assert.equal(JSON.parse(partial.stdout).functions[0].name,'good');
   const csv = run(dir,['--path','bad.js','--format','csv']);

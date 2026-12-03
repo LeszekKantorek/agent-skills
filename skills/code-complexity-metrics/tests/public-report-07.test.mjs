@@ -15,7 +15,8 @@ test('UTF-16 locations use CRLF, tab and non-BMP units in both languages', async
    await writeFile(path.join(dir,file),source);
    const result=spawnSync(process.execPath,[cli,'--path',file],{cwd:dir,encoding:'utf8'});
    assert.equal(result.status,0,result.stderr);
-   assert.equal(JSON.parse(result.stdout).functions[0].location,`${file}:1:${prefix.length+1}:${fragment.length}`);
+   assert.equal(JSON.parse(result.stdout).functions[0].location,`${file}:1:${prefix.length+1}`);
+   assert.equal(JSON.parse(result.stdout).functions[0].end_line,3);
    assert.equal(source.slice(prefix.length,prefix.length+fragment.length),fragment);
   }
  } finally {await rm(dir,{recursive:true,force:true});}
