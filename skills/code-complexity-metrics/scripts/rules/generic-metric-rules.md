@@ -1,6 +1,6 @@
 # Generic metric rules
 
-Rules version: **3.2**.
+Rules version: **3.3**.
 
 The shared rules and the relevant language document form one scoring profile:
 
@@ -17,7 +17,7 @@ The shared rules and the relevant language document form one scoring profile:
 * Each scored operation contributes once, regardless of reachability or execution count. One syntax construct can contain several operations. Nested bodies contribute even when uncalled.
 * Equivalent constructs and control-flow structures have the same scores across languages. Each language analyzer applies this requirement to its syntax.
 * Syntax without an equivalent does not require an artificial counterpart. Arbitrary semantically equivalent programs need not have the same scores.
-* Cognitive Complexity is a nonnegative integer. Halstead Volume uses a nonnegative number calculated from integer counts. A result with an error describes the contributions that remain after excluding affected physical lines.
+* Cognitive Complexity is a nonnegative integer. Halstead Volume uses a nonnegative number calculated from integer counts. A function with an error has no result: its Cognitive Complexity, Halstead Volume and Halstead counts are unknown, not zero. They are `null` in JSON, an empty field in CSV and "—" in Markdown.
 * Reference totals are expectations derived from the rules, not a test execution report.
 
 ### Function names
@@ -89,9 +89,11 @@ Explicitly excluded syntax is outside the profile's measurement scope. Unsupport
 
 Identify the source span and unsupported category in diagnostic output. A partial sum is not a complete score.
 
-The analyzer records unsupported syntax in diagnostics separately from numeric node scores. Aggregation excludes every contribution on physical lines covered by diagnostic ranges, including contributions belonging to other functions. A half-open range covers the rows of its source units. An empty range covers the insertion row. Explain uses the same projection. Discovery completeness remains separate.
+The analyzer records unsupported syntax in diagnostics separately from numeric node scores. Aggregation excludes every contribution on physical lines covered by diagnostic ranges, including contributions belonging to other functions. A function that owns a diagnostic, or that shares a covered row, has an error and reports no metrics; `--explain` still shows the contributions of its rows outside the covered rows and "—" on the covered rows. A half-open range covers the rows of its source units. An empty range covers the insertion row. Explain uses the same projection. Discovery completeness remains separate.
 
 A function error is the first relevant diagnostic by source position, code, and message. An unlocated diagnostic owned by the function follows located diagnostics and is ordered by code and message. It does not mask a row.
+
+A reported diagnostic names its owning function but is located at its own source range, such as the syntax error or the macro invocation, not at the start of the function. An error that spans several functions is reported once for each of them, at the same location.
 
 ## Cognitive Complexity
 

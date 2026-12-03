@@ -71,7 +71,7 @@ test('CLI preserves partial output and refuses publication on errors', async () 
   await writeFile(path.join(dir,'nested.js'),'function outer(){ function nested(){ const x = ; } }');
   const mixed = run(dir,['--path','nested.js','--path','missing.js','--path','other.xyz']);
   assert.equal(mixed.status,1); assert.equal(JSON.parse(mixed.stdout).functions.length,1);
-  assert.match(mixed.stderr,/nested\.js:1:1:52: javascript-parse-error:.*\(outer\)/);
+  assert.match(mixed.stderr,/nested\.js:1:46:1: javascript-parse-error:.*\(outer\)/);
   assert.match(mixed.stderr,/missing\.js:0:0:null: READ_ERROR/);
   assert.match(mixed.stderr,/other\.xyz:0:0:null: UNSUPPORTED_LANGUAGE/);
   const partial = run(dir,['--path','good.js','--path','bad.js']);

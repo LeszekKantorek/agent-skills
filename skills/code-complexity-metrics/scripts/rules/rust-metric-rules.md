@@ -1,6 +1,6 @@
 # Rust metric rules
 
-Rules version: **3.2**.
+Rules version: **3.3**.
 
 The [generic metric rules](generic-metric-rules.md) define Cognitive scoring and function ownership. Apply the [recursive composition rules](generic-metric-rules.md#recursive-composition) at every nesting level.
 
@@ -63,7 +63,7 @@ The analyzer parses recognized argument syntax from the parser's `token_tree` in
 * Other macro input grammars require structural recognition in the analyzer. For example, a repetition form can expose its value and count expressions as Analyze AST children. Apply ordinary scoring rules to those children.
 * Identify calls from recognized syntax. Patterns, quoted templates, and custom macro languages can resemble executable expressions.
 
-A recognized invocation is within the ordinary scoring scope. If the argument syntax is unsupported, issue a diagnostic under the [shared coverage rules](generic-metric-rules.md#coverage-and-exclusions). The reported total excludes contributions on affected physical lines.
+A recognized invocation is within the ordinary scoring scope. If the argument syntax is unsupported, issue a diagnostic under the [shared coverage rules](generic-metric-rules.md#coverage-and-exclusions). The function reports an error and no metrics.
 
 In this example, the invocation and `verify()` contribute zero. The logical sequence beginning with `&&` contributes one point.
 

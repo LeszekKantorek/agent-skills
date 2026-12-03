@@ -12,10 +12,10 @@ test('physical error lines mask all owners and partial reports are published',as
   const run=(...args)=>spawnSync(process.execPath,[cli,'--path','input.rs',...args],{cwd:dir,encoding:'utf8'});
   await writeFile(path.join(dir,'input.rs'),'fn a() { good(); bad!(x; => y); } fn b() { good(); }\nfn c(){ good(); }');
   const j=run(); assert.equal(j.status,1); assert.match(j.stderr,/unsupported/);
-  const report=JSON.parse(j.stdout); assert.deepEqual(report.functions.map(f=>f.metrics.cognitive_complexity),[0,0,0]);
+  const report=JSON.parse(j.stdout); assert.deepEqual(report.functions.map(f=>f.metrics.cognitive_complexity),[null,null,0]);
   assert.ok(report.functions[0].error); assert.ok(report.functions[1].error); assert.equal(report.functions[2].error,null);
   for(const format of ['markdown','csv']) { const x=run('--format',format); assert.equal(x.status,1); assert.match(x.stderr,/unsupported/); assert.match(x.stdout,/Error/); }
-  const explain=run('--explain'); assert.equal(explain.status,1); assert.match(explain.stdout,/(?: \| +0){5} \/\/ error:/);
+  const explain=run('--explain'); assert.equal(explain.status,1); assert.match(explain.stdout,/(?: \| +—){5} \/\/ error:/);
   await writeFile(path.join(dir,'out.json'),'old'); const output=run('--output','out.json'); assert.equal(output.status,1); assert.equal(output.stdout,''); assert.equal(JSON.parse(await readFile(path.join(dir,'out.json'),'utf8')).functions.length,3);
   await writeFile(path.join(dir,'input.rs'),'unknown! { fn hidden() {} => custom }\nfn good(){a();}');
   const separated=JSON.parse(run().stdout); assert.equal(separated.functions[0].metrics.cognitive_complexity,0); assert.equal(separated.functions[0].error,null);
@@ -35,7 +35,7 @@ test('explain preserves unterminated multiline lexical constructs',async()=>{
    assert.equal(r.status,1); assert.match(r.stderr,/parse-error/);
    const code=r.stdout.match(/```javascript\n([\s\S]*?)\n```/)[1];
    const tail=source.slice(source.indexOf(source.includes('`abc') ? '  const x' : ' /* hello'));
-   assert.ok(code.includes(tail)); assert.match(r.stdout,/Wiersz [234]: Cognitive:/);
+   assert.ok(code.includes(tail)); assert.match(r.stdout,/Line [234]: Cognitive:/);
   }
  } finally {await rm(dir,{recursive:true,force:true});}
 });

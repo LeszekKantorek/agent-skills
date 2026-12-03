@@ -74,7 +74,7 @@ test('explain shows increments for an outer inside template interpolation',async
  try {
   await writeFile(path.join(dir,'a.js'),'const x = `start\n${() => {\n if(a) {}\n}}\nend`;');
   const r=run(dir,'--path','a.js','--explain'); assert.equal(r.status,0);
-  assert.match(r.stdout,/if\(a\) \{\}/);assert.match(r.stdout,/Wiersz 3: Cognitive: \+1/);
+  assert.match(r.stdout,/if\(a\) \{\}/);assert.match(r.stdout,/Line 3: Cognitive: \+1/);
  } finally {await rm(dir,{recursive:true,force:true})}
 });
 test('scoring comments remain outside multiline literals',async()=>{
@@ -83,7 +83,7 @@ test('scoring comments remain outside multiline literals',async()=>{
   await writeFile(path.join(dir,'a.js'),'function f(){\n const s = `first\nsecond\nlast`;\n return s;\n}');
   const r=run(dir,'--path','a.js','--explain');assert.equal(r.status,0);
   assert.match(r.stdout,/`first\nsecond\nlast`; +\| +0 +\|/);
-  assert.match(r.stdout,/Wiersz 2:/);assert.match(r.stdout,/Wiersz 3:/);
+  assert.match(r.stdout,/Line 2:/);assert.match(r.stdout,/Line 3:/);
  } finally {await rm(dir,{recursive:true,force:true})}
 });
 test('filter matches prefixes, preserves every matching outer and does not hide errors',async()=>{

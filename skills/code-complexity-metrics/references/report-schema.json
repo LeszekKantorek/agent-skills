@@ -83,12 +83,20 @@
             "type": "object",
             "properties": {
               "cognitive_complexity": {
-                "type": "integer",
-                "minimum": 0
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "description": "Null when the function has an error: its metrics are unknown."
               },
               "halstead_volume": {
-                "type": "number",
-                "minimum": 0
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0,
+                "description": "Null when the function has an error: its metrics are unknown."
               }
             },
             "required": [
@@ -98,7 +106,10 @@
             "additionalProperties": false
           },
           "halstead_counts": {
-            "type": "object",
+            "type": [
+              "object",
+              "null"
+            ],
             "properties": {
               "n1": {
                 "type": "integer",
@@ -127,7 +138,8 @@
               "eta1",
               "eta2"
             ],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "description": "Null when the function has an error."
           },
           "error": {
             "type": [
@@ -143,7 +155,49 @@
           "halstead_counts",
           "error"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "anyOf": [
+          {
+            "properties": {
+              "error": {
+                "type": "null"
+              },
+              "metrics": {
+                "properties": {
+                  "cognitive_complexity": {
+                    "type": "integer"
+                  },
+                  "halstead_volume": {
+                    "type": "number"
+                  }
+                }
+              },
+              "halstead_counts": {
+                "type": "object"
+              }
+            }
+          },
+          {
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "metrics": {
+                "properties": {
+                  "cognitive_complexity": {
+                    "type": "null"
+                  },
+                  "halstead_volume": {
+                    "type": "null"
+                  }
+                }
+              },
+              "halstead_counts": {
+                "type": "null"
+              }
+            }
+          }
+        ]
       }
     },
     "diagnostics": {
@@ -158,11 +212,13 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "Qualified name of the function that owns the diagnostic; null when no function owns it."
           },
           "location": {
             "type": "string",
-            "pattern": "^(?:[^\\\\\\x00-\\x1F\\x7F-\\x9F\\u2028\\u2029]|\\\\\\\\|\\\\[rnt]|\\\\u(?:00(?:0[0-8BCEF]|1[0-9A-F]|7F|8[0-9A-F]|9[0-9A-F])|202[89]))+:(?:[1-9][0-9]*:[1-9][0-9]*:[0-9]+|0:0:(?:[0-9]+|null))(?![\\s\\S])"
+            "pattern": "^(?:[^\\\\\\x00-\\x1F\\x7F-\\x9F\\u2028\\u2029]|\\\\\\\\|\\\\[rnt]|\\\\u(?:00(?:0[0-8BCEF]|1[0-9A-F]|7F|8[0-9A-F]|9[0-9A-F])|202[89]))+:(?:[1-9][0-9]*:[1-9][0-9]*:[0-9]+|0:0:(?:[0-9]+|null))(?![\\s\\S])",
+            "description": "Position of the error itself, as file:line:column:length; file:0:0:length when the diagnostic has no position."
           }
         },
         "required": [
@@ -187,9 +243,6 @@
             "properties": {
               "name": {
                 "type": "null"
-              },
-              "location": {
-                "pattern": "^(?:[^\\\\\\x00-\\x1F\\x7F-\\x9F\\u2028\\u2029]|\\\\\\\\|\\\\[rnt]|\\\\u(?:00(?:0[0-8BCEF]|1[0-9A-F]|7F|8[0-9A-F]|9[0-9A-F])|202[89]))+:0:0:(?:[0-9]+|null)(?![\\s\\S])"
               }
             }
           }

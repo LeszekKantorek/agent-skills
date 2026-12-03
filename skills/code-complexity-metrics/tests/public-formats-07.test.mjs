@@ -143,7 +143,7 @@ test('Markdown and CSV always show Error and preserve diagnostics in JSON and st
     const report = JSON.parse(json.stdout);
     assert.equal(report.functions.length, 0);
     assert.equal(report.diagnostics[0].name, 'a::bad');
-    assert.equal(report.diagnostics[0].location, 'a.rs:1:1:28');
+    assert.equal(report.diagnostics[0].location, 'a.rs:1:10:17');
 
     for (const filter of ['bad', 'good', 'none']) {
       const md = run(dir, '--path', 'a.rs', '--filter', filter, '--format', 'markdown');
@@ -240,7 +240,7 @@ test('filtering a nested name keeps diagnostics on its outer function', async ()
     assert.deepEqual(report.functions, []);
     assert.equal(report.diagnostics.length, 1);
     assert.equal(report.diagnostics[0].name, 'outer');
-    assert.equal(report.diagnostics[0].location, `nested.js:1:1:${source.length}`);
+    assert.equal(report.diagnostics[0].location, 'nested.js:1:45:4');
     assert.match(report.diagnostics[0].error, /^javascript-unsupported-syntax:/);
   } finally { await rm(dir, {recursive:true, force:true}); }
 });

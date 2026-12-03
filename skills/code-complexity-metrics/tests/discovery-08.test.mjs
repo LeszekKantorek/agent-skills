@@ -9,7 +9,7 @@ const cli=fileURLToPath(new URL('../scripts/measure.mjs',import.meta.url));
 test('E08 module macro discovery and independent outer survive every format and empty filter',async()=>{
  const dir=await mkdtemp(path.join(os.tmpdir(),'metrics08-'));
  try {
-  const source='unknown! { fn hidden() {} => custom } fn good(){a();}';
+  const source='unknown! { fn hidden() {} => custom }\nfn good(){a();}';
   await writeFile(path.join(dir,'input.rs'),source);
   const run=(...args)=>spawnSync(process.execPath,[cli,'--path','input.rs',...args],{cwd:dir,encoding:'utf8'});
   const json=run();assert.equal(json.status,1,json.stderr);
@@ -19,7 +19,7 @@ test('E08 module macro discovery and independent outer survive every format and 
   assert.equal(report.functions[0].metrics.cognitive_complexity,0);
   assert.equal(report.diagnostics.length,1);
   const d=report.diagnostics[0];
-  assert.match(d.error,/^rust-unsupported-macro-arguments:/);assert.equal(d.name,null);assert.equal(d.location,`input.rs:0:0:${source.length}`);
+  assert.match(d.error,/^rust-unsupported-macro-arguments:/);assert.equal(d.name,null);assert.equal(d.location,'input.rs:1:1:37');
   for(const args of [[],['--filter','none']]) for(const format of ['json','markdown','csv','explain']) {
    const r=run(...args,...(format==='explain'?['--explain']:['--format',format]));
    assert.equal(r.status,1,`${format} ${args}`);

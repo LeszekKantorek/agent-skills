@@ -162,22 +162,33 @@ export function makeReport(aggregate, filter, exclude) {
   const matches = filter === undefined ? null : nameMatcher(filter);
   const excluded = exclude === undefined ? null : nameMatcher(exclude);
   const selected = ordered.filter(record => (!matches || matches(record.name)) && !(excluded && excluded(record.name)));
+  // A diagnostic names its owning function, if any, but is located at the error
+  // itself. Without a range it falls back to the function, or to the whole file.
   const diagnostics = aggregate.diagnostics.map(diagnostic => {
+    const error = publicText(errorText(diagnostic));
+    if (diagnostic.fileId === null) return { path: null, row: 0, column: 0, length: null, location: null, name: null, error };
     const outer = locations.get(diagnostic.owner);
-    if (outer) return { ...outer, error: publicText(errorText(diagnostic)) };
-    if (diagnostic.fileId === null) return { path: null, row: 0, column: 0, length: null, location: null, name: null, error: publicText(errorText(diagnostic)) };
-    const path = publicText(displayPath(diagnostic.fileId));
+    const path = outer?.path ?? publicText(displayPath(diagnostic.fileId));
+    const name = outer?.name ?? null;
+    const {range} = diagnostic;
+    if (range) {
+      const row = range.startPosition.row + 1, column = range.startPosition.column + 1, length = range.endIndex - range.startIndex;
+      return { path, row, column, length, location: `${path}:${row}:${column}:${length}`, name, error };
+    }
+    if (outer) return { ...outer, error };
     const length = aggregate.sources.get(diagnostic.fileId)?.source?.length ?? null;
-    return { path, row: 0, column: 0, length, location: `${path}:0:0:${length}`, name: null, error: publicText(errorText(diagnostic)) };
+    return { path, row: 0, column: 0, length, location: `${path}:0:0:${length}`, name, error };
   }).sort(compareDiagnostics);
   const publicDiagnostics = diagnostics.filter(d => d.location !== null).map(({ error, name, location }) => ({ error, name, location }));
   const functions = selected.map(record => {
     const {volume, ...counts} = record.halstead;
+    // The metrics of a function with an error are unknown, not zero.
+    const failed = Boolean(record.error);
     return {
       ...functionLocationsById.get(record.id),
-      metrics: {cognitive_complexity: record.metrics.cognitive, halstead_volume: volume},
-      halstead_counts: counts,
-      error: record.error ? publicText(errorText(record.error)) : null,
+      metrics: {cognitive_complexity: failed ? null : record.metrics.cognitive, halstead_volume: failed ? null : volume},
+      halstead_counts: failed ? null : counts,
+      error: failed ? publicText(errorText(record.error)) : null,
     };
   });
   return {
@@ -199,7 +210,9 @@ export function makeReport(aggregate, filter, exclude) {
     functionLocationsById,
   };
 }
-const label = value => value === null ? 'null (niepełna analiza)' : String(value);
+// An unknown metric is an em dash in Markdown and an empty field in CSV.
+const label = (value, missing = '—') => value === null ? missing : String(value);
+const volumeLabel = (value, missing = '—') => value === null ? missing : value.toFixed(2);
 const cell = value => String(value)
   .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
   .replace(/[\\`*_\[\]()|!~#]/g, '\\$&')
@@ -240,18 +253,18 @@ export function diagnosticText(report) {
 
 const metricColumns = ['Name', 'Location', 'Cognitive', 'Halstead Volume'];
 
-function summaryTable(report, encodeText = String, encodeName = encodeText) {
+function summaryTable(report, encodeText = String, encodeName = encodeText, missing = '—') {
   const columns = [...metricColumns, 'Error'];
   const rows = report.functions.map(record => {
     const {cognitive_complexity: cognitive, halstead_volume: volume} = record.metrics;
-    return [encodeName(record.name), encodeText(record.location), label(cognitive),
-      volume.toFixed(2), encodeText(record.error ?? 'None')];
+    return [encodeName(record.name), encodeText(record.location), label(cognitive, missing),
+      volumeLabel(volume, missing), encodeText(record.error ?? 'None')];
   });
   return {columns, rows};
 }
 
 export function csv(report) {
-  const {columns, rows} = summaryTable(report);
+  const {columns, rows} = summaryTable(report, String, String, '');
   const lines = ['# Code Complexity Metrics', `# ${compactSummary(report)}`, `# ${version(report)}`, columns.join(',')];
   for (const values of rows) lines.push(values.map(csvCell).join(','));
   return lines.join('\n') + '\n';
@@ -336,23 +349,32 @@ function renderExplain(record, aggregate) {
     if (last && row === last.at(-1) + 1) last.push(row);
     else groups.push([row]);
   }
+  // Rows under a diagnostic have no computed contribution; other rows keep theirs.
   function rowValues(row) {
+    const masked = record.errorRows?.has(row) ?? false;
+    const text = value => value > 0 ? deltaText(value) : masked ? '—' : deltaText(value);
     const points = record.byRow.get(row)?.cognitive ?? 0;
-    const incomplete = record.metrics.cognitive === null;
-    const cognitive = incomplete && !points ? '—' : deltaText(points);
     const delta = halsteadRows.get(row);
-    const values = [cognitive, ...['n1', 'n2', 'eta1', 'eta2'].map(key => deltaText(delta?.[key] ?? 0))];
-    return values;
+    return [text(points), ...['n1', 'n2', 'eta1', 'eta2'].map(key => text(delta?.[key] ?? 0))];
+  }
+  // Only a function with an error, or a row inside a multi-line string or comment,
+  // cannot take a table row. A parse error elsewhere in the file nulls every
+  // line annotation, but a function without an error is still annotated.
+  const unsafeRanges = presentation.unsafeCommentRanges;
+  function annotatable(row) {
+    const line = presentation.lineAnnotations[row - 1];
+    if (line.endIndex !== null) return true;
+    return !record.error && !unsafeRanges.some(unsafe => unsafe.startIndex < line.contentEndIndex && unsafe.endIndex > line.contentEndIndex);
   }
   function rowError(row) {
     const errors = record.errorRows?.get(row);
-    return errors ? ` // error: ${errors.map(d => publicText(errorText(d))).join('; ')}` : '';
+    return errors ? ` // error: ${[...new Set(errors.map(d => publicText(errorText(d))))].join('; ')}` : '';
   }
   let output = '';
   for (const group of groups) {
     const entries = group.map((row, index) => ({
       fragment: lines[row - 1],
-      values: presentation.lineAnnotations[row - 1].endIndex === null ? null : rowValues(row),
+      values: annotatable(row) ? rowValues(row) : null,
       error: rowError(row),
       separator: index < group.length - 1 ? separators[row - 1] : '',
     }));
@@ -366,7 +388,7 @@ function renderExplain(record, aggregate) {
       const {values, error} = entries[index];
       if (!values) {
         const cells = rowValues(row).map((value, column) => `${explainColumns[column]}: ${value}`);
-        output += `Wiersz ${row}: ${cells.join(' | ')}${error}\n\n`;
+        output += `Line ${row}: ${cells.join(' | ')}${error}\n\n`;
       }
     }
   }
@@ -387,10 +409,11 @@ export function markdown(report, selected, aggregate, explain = false) {
   for (let index = 0; index < selected.length; index++) {
     const record = report.functions[index];
     const sourceRecord = selected[index];
-    const {n1, n2, eta1, eta2} = record.halstead_counts;
+    const counts = record.halstead_counts;
     output += `## ${headerCell(record.name, functionNameCell)} — ${headerCell(record.location)}\n`;
     output += `Cognitive: ${label(record.metrics.cognitive_complexity)}\n`;
-    output += `Halstead Volume: ${record.metrics.halstead_volume.toFixed(2)} (N1 = ${n1}, N2 = ${n2}, Eta1 = ${eta1}, Eta2 = ${eta2})\n\n`;
+    output += `Halstead Volume: ${volumeLabel(record.metrics.halstead_volume)}`;
+    output += counts === null ? '\n\n' : ` (N1 = ${counts.n1}, N2 = ${counts.n2}, Eta1 = ${counts.eta1}, Eta2 = ${counts.eta2})\n\n`;
     output += renderExplain(sourceRecord, aggregate);
   }
   if (report.diagnostics.length) {

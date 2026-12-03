@@ -1,6 +1,6 @@
 # JavaScript metric rules
 
-Rules version: **3.2**.
+Rules version: **3.3**.
 
 The [generic metric rules](generic-metric-rules.md) define shared scoring, ownership, and table notation. This document specifies JavaScript syntax mappings and exceptions.
 

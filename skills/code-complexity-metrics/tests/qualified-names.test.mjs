@@ -170,7 +170,7 @@ test('anonymous names use one convention in Markdown, CSV, explain and diagnosti
     const explain = run(dir, '--path', 'a.js', '--explain', '--filter', '(anonymous@1:9)').stdout;
     assert.match(explain, /^## \\\(anonymous@1:9\\\) — a\.js:1:9:6$/m);
     const json = run(dir, '--path', 'a.js');
-    assert.match(json.stderr, /a\.js:2:5:\d+: javascript-unsupported-syntax: .* \(\(anonymous@2:5\)\)/);
+    assert.match(json.stderr, /a\.js:2:20:4: javascript-unsupported-syntax: .* \(\(anonymous@2:5\)\)/);
     const report = JSON.parse(json.stdout);
     assert.ok(report.functions.every(f => typeof f.name === 'string'));
     assert.equal(report.diagnostics[0].name, '(anonymous@2:5)');

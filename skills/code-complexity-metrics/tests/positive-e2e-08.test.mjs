@@ -143,7 +143,7 @@ for (const [language, file, source, expected] of cases) {
         } else {
           const row = output.stdout.split('\n').map(explainRow).find(row => row?.fragment === source);
           assert.equal(row?.cognitive, expected);
-          assert.ok(!output.stdout.includes('niepełna analiza'));
+          assert.doesNotMatch(output.stdout, /^Cognitive: —$/m);
         }
       }
     } finally {

@@ -9,7 +9,7 @@ description: Measure and explain control flow and implementation size for Rust a
 
 The [generic metric rules](scripts/rules/generic-metric-rules.md) define Cognitive Complexity and Halstead Volume. Read them with the [Rust mappings](scripts/rules/rust-metric-rules.md) or [JavaScript mappings](scripts/rules/javascript-metric-rules.md) when interpreting results.
 
-Rules version: **3.2**. Recognized Rust macro arguments contribute recursively. Unsupported syntax produces diagnostics.
+Rules version: **3.3**. Recognized Rust macro arguments contribute recursively. Unsupported syntax produces diagnostics.
 
 Reports record the application version.
 Derive new combinations from shared rules. Request a new rule for a genuine classification gap or conflict.
@@ -56,8 +56,11 @@ Options:
                            Give --exclude at most once.
   --explain                Markdown with source, local score columns, and metric totals.
                            Overrides --format and omits the summary table.
-                           Rows inside multiline literals keep their original text.
-                           Their numbers appear below the block with the line number.
+                           Each function without an error gets a table. Rows inside
+                           multiline literals, and every row of a function with an error,
+                           keep their original text; their numbers appear below the block
+                           as "Line N: ...". A function with an error shows "—" for its
+                           totals and for the rows under the error.
                            Original comments are omitted when parsing succeeds;
                            a parse error preserves the complete source text.
   --output "<file>"        Write the report to a file instead of standard output.
@@ -106,13 +109,20 @@ Notes:
   The metrics are `cognitive_complexity` and `halstead_volume`. The Halstead counts are
   `n1` and `n2` for occurrences, and `eta1` and `eta2` for distinct items. Locations use
   `file:line:column:length`; read the three numeric fields from the right.
+  A diagnostic names the function that owns it but is located at the error itself
+  (the syntax error, or the macro invocation), not at the start of the function.
+  An error inside several functions is reported once for each of them.
   Paths are relative to the working directory when possible. Lines and columns
   start at 1; columns and lengths use UTF-16 units.
 * Report input errors appear on standard error and set exit code 1. A usable input allows
   the CLI to publish a partial report. A failed write leaves the destination unchanged.
   The CLI protects input files, including input aliases.
-* Cognitive Complexity and Halstead Volume exclude contributions on physical lines covered by diagnostics.
-  `Error` identifies the first relevant diagnostic. Markdown and CSV show `None` when a function has no relevant error. JSON uses `null`.
+* A function with an error has unknown metrics, because the physical lines covered by a
+  diagnostic cannot be scored: `cognitive_complexity`, `halstead_volume` and
+  `halstead_counts` are `null` in JSON, an empty field in CSV and "—" in Markdown.
+  `Error` identifies the first relevant diagnostic. Markdown and CSV show `None` when a
+  function has no relevant error. JSON uses `null`. A function without an error keeps its
+  numbers even when another function in the same file has one.
   Discovery completeness remains a separate field.
 
 * 0  No error.
@@ -150,7 +160,7 @@ The [JSON report schema](references/report-schema.json) defines the fields for a
 * Explain each metric's change using the changed constructs and required behavior. Use the Halstead counts to distinguish changes in occurrences from changes in the number of distinct items.
 * When code moves into another outer, inspect both functions. A lower score in the original function can reflect redistribution.
 * After an authorized refactoring, rerun measurements and relevant behavior tests. A lower score alone does not prove improvement.
-* Identify incomplete runs and functions with `Error` before comparing results. Scores with an error exclude affected physical lines.
+* Identify incomplete runs and functions with `Error` before comparing results. Functions with an error have no metrics to compare.
 
 ### Historical refactoring cases
 

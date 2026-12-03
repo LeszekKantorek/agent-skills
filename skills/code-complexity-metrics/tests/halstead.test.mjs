@@ -238,17 +238,19 @@ test('diagnostic rows mask the occurrence anchor across functions and preserve o
     ['let', 'a', '=', 'r#"left\nright"#', 'keep'], [], ['good', 'call'],
   ]);
   const [f, sibling, g] = report.functions;
-  assert.deepEqual(f.halstead_counts, {n1: 2, n2: 3, eta1: 2, eta2: 3});
-  assert.equal(f.metrics.halstead_volume, 5 * Math.log2(5));
-  assert.equal(sibling.metrics.halstead_volume, 0);
+  assert.equal(f.halstead_counts, null);
+  assert.equal(f.metrics.halstead_volume, null);
+  assert.equal(sibling.metrics.halstead_volume, null);
+  assert.equal(sibling.halstead_counts, null);
+  assert.ok(f.error);
   assert.ok(sibling.error);
   assert.equal(g.metrics.halstead_volume, 2);
   assert.equal(g.error, null);
   const explain = markdown(report, selected, result, true);
-  assert.ok(explain.includes('Wiersz 2: Cognitive: 0 | Halstead N1: +2 | Halstead N2: +2 | Halstead Eta1: +2 | Halstead Eta2: +2'));
+  assert.ok(explain.includes('Line 2: Cognitive: 0 | Halstead N1: +2 | Halstead N2: +2 | Halstead Eta1: +2 | Halstead Eta2: +2'));
   const errors = explain.split(/\r?\n/u).map(explainRow).filter(row => row?.error);
   assert.ok(errors.length);
-  assert.ok(errors.every(row => row.halstead.every(value => value === 0)));
+  assert.ok(errors.every(row => row.halstead.every(value => value === null)));
   assert.deepEqual(makeReport(result, 'g').report.functions, [g]);
   assert.match(csv(report), /g,input\.rs:6:1:\d+,0,2\.00,None\n/u);
 });
