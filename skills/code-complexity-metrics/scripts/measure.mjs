@@ -5,17 +5,26 @@ import { inputFiles, languageFor } from './input-files.mjs';
 import { parse } from './parser.mjs';
 import { analyzerFor } from './analyzers/registry.mjs';
 import { aggregate } from './aggregation.mjs';
-import { makeReport, markdown, csv, diagnosticText, globalDiagnosticText } from './public-report.mjs';
+import { makeReport, markdown, csv, diagnosticText, globalDiagnosticText, checkPattern } from './public-report.mjs';
 
 function argumentsOf(args) {
   const options = { paths: [], format: 'json', explain: false };
   for (let i = 0; i < args.length; i++) {
     const key = args[i];
     if (key === '--explain') { options.explain = true; continue; }
-    if (!['--path', '--format', '--output', '--filter'].includes(key) || i + 1 === args.length || args[i + 1].startsWith('--')) throw Error('Invalid arguments');
+    if (!['--path', '--format', '--output', '--filter', '--exclude'].includes(key) || i + 1 === args.length || args[i + 1].startsWith('--')) throw Error('Invalid arguments');
     const value = args[++i];
-    if (key === '--path') options.paths.push(value);
-    else options[key.slice(2)] = value;
+    if (key === '--path') { options.paths.push(value); continue; }
+    const name = key.slice(2);
+    if (key === '--filter' || key === '--exclude') {
+      // One pattern per option; `|` combines alternatives.
+      if (options[name] !== undefined) throw Error(`${key} given more than once`);
+      const {pattern, error} = checkPattern(value);
+      if (error) throw Error(`Invalid ${key}: ${error}`);
+      options[name] = pattern;
+      continue;
+    }
+    options[name] = value;
   }
   if (!['json', 'markdown', 'csv'].includes(options.format)) throw Error('Invalid format');
   return options;
@@ -157,7 +166,7 @@ async function main() {
   const usableInput = aggregateResult.files.some(file => file.analyzed ||
     aggregateResult.diagnostics.some(d => d.fileId === file.fileId && d.code === 'UNSUPPORTED_LANGUAGE'));
   const canPublish = !hasInputFailure || usableInput;
-  const { report, selected } = makeReport(aggregateResult, options.filter);
+  const { report, selected } = makeReport(aggregateResult, options.filter, options.exclude);
   const globalErrors = aggregateResult.diagnostics.filter(d => d.fileId === null).map(globalDiagnosticText);
   const messages = [diagnosticText(report), ...globalErrors].filter(Boolean).join('\n');
   if (messages) process.stderr.write(messages + '\n');

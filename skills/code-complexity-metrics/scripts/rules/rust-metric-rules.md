@@ -1,6 +1,6 @@
 # Rust metric rules
 
-Rules version: **3.1**.
+Rules version: **3.2**.
 
 The [generic metric rules](generic-metric-rules.md) define Cognitive scoring and function ownership. Apply the [recursive composition rules](generic-metric-rules.md#recursive-composition) at every nesting level.
 

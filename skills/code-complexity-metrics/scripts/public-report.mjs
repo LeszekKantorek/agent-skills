@@ -81,7 +81,7 @@ function nameSegments(name) {
 }
 
 // Split a filter at `|` outside `[...]` groups; `\|` copied from Markdown is literal.
-function filterAlternatives(filter) {
+export function filterAlternatives(filter) {
   const alternatives = [];
   let current = '';
   for (let i = 0; i < filter.length; i++) {
@@ -124,7 +124,29 @@ export function nameMatcher(filter) {
     }));
 }
 
-export function makeReport(aggregate, filter) {
+/**
+ * Check a --filter or --exclude pattern and trim the whitespace around each
+ * `|` alternative. Returns `{pattern}`, or `{error}` for a pattern that could
+ * never match: a blank pattern or alternative, an alternative that is blank
+ * once its Markdown escapes and entities are decoded, or one with a blank
+ * segment (`a.`, `.a`, `a::::b`).
+ */
+export function checkPattern(pattern) {
+  if (pattern.trim() === '') return {error: 'empty pattern'};
+  const alternatives = filterAlternatives(pattern).map(alternative => alternative.trim());
+  for (const alternative of alternatives) {
+    if (alternative === '') return {error: 'empty alternative'};
+    const decoded = markdownText(alternative);
+    if (decoded.trim() === '') return {error: `blank alternative ${JSON.stringify(alternative)}`};
+    if ([alternative, decoded].some(form => nameSegments(form).some(segment => segment.trim() === ''))) {
+      return {error: `empty segment in ${JSON.stringify(alternative)}`};
+    }
+  }
+  return {pattern: alternatives.join('|')};
+}
+
+// --filter keeps the matching functions, then --exclude removes the matching ones.
+export function makeReport(aggregate, filter, exclude) {
   const ordered = [...aggregate.functions].sort((a, b) =>
     compare(a.fileId, b.fileId) || a.rootRange.startIndex - b.rootRange.startIndex || compare(a.id, b.id));
   const locations = new Map(ordered.map(record => {
@@ -138,7 +160,8 @@ export function makeReport(aggregate, filter) {
   }));
   const functionLocationsById = new Map([...locations].map(([id, { name, location }]) => [id, { name, location }]));
   const matches = filter === undefined ? null : nameMatcher(filter);
-  const selected = ordered.filter(record => !matches || matches(record.name));
+  const excluded = exclude === undefined ? null : nameMatcher(exclude);
+  const selected = ordered.filter(record => (!matches || matches(record.name)) && !(excluded && excluded(record.name)));
   const diagnostics = aggregate.diagnostics.map(diagnostic => {
     const outer = locations.get(diagnostic.owner);
     if (outer) return { ...outer, error: publicText(errorText(diagnostic)) };

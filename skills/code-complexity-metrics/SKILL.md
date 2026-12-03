@@ -9,7 +9,7 @@ description: Measure and explain control flow and implementation size for Rust a
 
 The [generic metric rules](scripts/rules/generic-metric-rules.md) define Cognitive Complexity and Halstead Volume. Read them with the [Rust mappings](scripts/rules/rust-metric-rules.md) or [JavaScript mappings](scripts/rules/javascript-metric-rules.md) when interpreting results.
 
-Rules version: **3.1**. Recognized Rust macro arguments contribute recursively. Unsupported syntax produces diagnostics.
+Rules version: **3.2**. Recognized Rust macro arguments contribute recursively. Unsupported syntax produces diagnostics.
 
 Reports record the application version.
 Derive new combinations from shared rules. Request a new rule for a genuine classification gap or conflict.
@@ -46,7 +46,14 @@ Options:
                            Markdown escapes and entities (\(anonymous@9:3\),
                            &lt;H as Display&gt;::fmt) and the JSON and CSV
                            escaping of backslashes are accepted; \| is a
-                           literal |.
+                           literal |. Whitespace around each alternative is
+                           ignored. Every alternative and every segment must
+                           be non-blank (a., ::, a::::b are errors). Give
+                           --filter at most once.
+  --exclude "pattern|other"
+                           Remove outers whose qualified name matches. Same
+                           syntax and matching as --filter, applied after it.
+                           Give --exclude at most once.
   --explain                Markdown with source, local score columns, and metric totals.
                            Overrides --format and omits the summary table.
                            Rows inside multiline literals keep their original text.
@@ -61,12 +68,26 @@ Examples:
   node "<skill-dir>/scripts/measure.mjs" --path "src/**/*.rs" --format csv --filter "load|save" --output "complexity.csv"
   node "<skill-dir>/scripts/measure.mjs" --path "scripts/input-files.mjs" --filter "languageFor" --explain
   node "<skill-dir>/scripts/measure.mjs" --path "src/**/*.rs" --filter "telemetry::SelectedHeading::new" --explain
+  node "<skill-dir>/scripts/measure.mjs" --path "src/**/*.rs" --exclude "tests" --format markdown
 
 Notes:
 * An outer is a function without an enclosing function.
 * Each outer record includes its nested functions and closures.
-* All requested or matched files are analyzed, without additional exclusions.
+* Every requested or matched file is analyzed; no file is ever excluded.
+  `--filter` and `--exclude` only choose which functions are presented.
 * Unmatched globs add no files. With no input files, the report is empty.
+* The tool does not recognize test code. To leave tests out of a report:
+  * Rust tests in an inline `mod tests`: `--exclude tests`.
+  * Separate test files (Rust `tests/*.rs`, JavaScript `*.test.mjs`): do not
+    list them in `--path`. Rust integration tests under `tests/` take their
+    file stem as module (`tests/heading.rs` gives `heading::...`), so
+    `--exclude tests` does not match them.
+* `functions_found` counts every outer; `functions_presented` counts those left
+  after `--filter` and `--exclude`. Diagnostics are reported for every analyzed
+  file regardless of either option.
+* A `--filter` or `--exclude` pattern that could never match (blank pattern,
+  alternative or segment, also after Markdown decoding, e.g. `a.` or `&#32;`)
+  or a repeated `--filter` or `--exclude` is an error: exit code 1, no report.
 * CSV begins with three # metadata lines before its header.
 * Markdown and CSV show the same summary, both metrics, and Error column.
   Use JSON for full precision, Halstead counts, and diagnostics.
