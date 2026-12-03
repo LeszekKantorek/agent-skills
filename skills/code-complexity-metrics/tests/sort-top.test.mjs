@@ -170,7 +170,7 @@ test('every format states the version and the rules version of the code', withPr
 
 test('SKILL.md, the rules documents, the schema and the code state the same rules version', async () => {
   const read = file => readFile(path.join(root, file), 'utf8');
-  for (const file of ['SKILL.md', 'scripts/rules/generic-metric-rules.md', 'scripts/rules/javascript-metric-rules.md', 'scripts/rules/rust-metric-rules.md']) {
+  for (const file of ['SKILL.md', 'references/generic-metric-rules.md', 'references/javascript-metric-rules.md', 'references/rust-metric-rules.md']) {
     const versions = [...(await read(file)).matchAll(/Rules version: \*\*([^*]+)\*\*/g)].map(match => match[1]);
     assert.deepEqual(versions, [rulesVersion], file);
   }

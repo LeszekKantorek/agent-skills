@@ -36,7 +36,7 @@
     },
     "rules_version": {
       "const": "3.7",
-      "description": "Version of the scoring rules the metrics follow (SKILL.md and scripts/rules/)."
+      "description": "Version of the scoring rules the metrics follow (SKILL.md and references/)."
     },
     "summary": {
       "type": "object",

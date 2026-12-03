@@ -1,0 +1,31 @@
+name: code-complexity-metrics
+
+on:
+  push:
+    paths:
+      - 'skills/code-complexity-metrics/**'
+      - '.github/workflows/code-complexity-metrics.yml'
+  pull_request:
+    paths:
+      - 'skills/code-complexity-metrics/**'
+      - '.github/workflows/code-complexity-metrics.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: skills/code-complexity-metrics
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm test
