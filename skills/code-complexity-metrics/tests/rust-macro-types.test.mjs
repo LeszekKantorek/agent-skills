@@ -14,7 +14,7 @@ test('M12 and M13, changed names and original UTF-16 ranges', async()=>{
  for(const trait of ['Send','Sync']) for(const name of ['assert_not_impl','renamed']) {
   const source=`// 😀\r\nfn native_owners_cannot_cross_threads_or_be_shared(){\n        ${name}!(Connection<'static>, ${trait});\n}`;
   const p=await run(source), macro=walk(p.tree).find(n=>n.type==='macro_invocation');
-  assert.deepEqual(p.diagnostics,[]); assert.equal(p.functions[0].name,'native_owners_cannot_cross_threads_or_be_shared');
+  assert.deepEqual(p.diagnostics,[]); assert.equal(p.functions[0].name,'file::native_owners_cannot_cross_threads_or_be_shared');
   const roles=macro.children.filter(n=>n.field==='type');
   assert.deepEqual(roles.map(n=>source.slice(n.startIndex,n.endIndex)),["Connection<'static>",trait]);
   for(const n of roles){assert.equal(p.ownerByNode.get(n),p.functions[0].id); assert.equal(n.startPosition.row,2); assert.equal(n.startPosition.column,n.startIndex-source.lastIndexOf('\n',n.startIndex-1)-1);}

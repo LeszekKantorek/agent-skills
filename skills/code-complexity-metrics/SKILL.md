@@ -9,7 +9,7 @@ description: Measure and explain control flow and implementation size for Rust a
 
 The [generic metric rules](scripts/rules/generic-metric-rules.md) define Cognitive Complexity and Halstead Volume. Read them with the [Rust mappings](scripts/rules/rust-metric-rules.md) or [JavaScript mappings](scripts/rules/javascript-metric-rules.md) when interpreting results.
 
-Rules version: **3.0**. Recognized Rust macro arguments contribute recursively. Unsupported syntax produces diagnostics.
+Rules version: **3.1**. Recognized Rust macro arguments contribute recursively. Unsupported syntax produces diagnostics.
 
 Reports record the application version.
 Derive new combinations from shared rules. Request a new rule for a genuine classification gap or conflict.
@@ -33,8 +33,20 @@ Options:
   --path "<file-or-glob>"  Rust .rs or JavaScript .js or .mjs files to report.
                            Repeat for multiple files or patterns. Quote globs.
   --format <format>        json (default), markdown, or csv.
-  --filter "prefix|other"  Select outer names by case-sensitive prefixes.
-                           Separate alternative prefixes with |.
+  --filter "pattern|other" Select outers by qualified name. Names and patterns
+                           split into segments at :: and . (not inside <...>,
+                           (...) or [...]). A pattern matches when its segments
+                           equal a contiguous run of the name's segments,
+                           compared whole and case-sensitively: new selects
+                           every ...::new but not new_state; SelectedHeading::new
+                           selects that method; tests selects everything in
+                           module tests. Pattern size also matches accessors
+                           get size and set size. Separate alternatives with |.
+                           A name copied from any output format selects it:
+                           Markdown escapes and entities (\(anonymous@9:3\),
+                           &lt;H as Display&gt;::fmt) and the JSON and CSV
+                           escaping of backslashes are accepted; \| is a
+                           literal |.
   --explain                Markdown with source, local score columns, and metric totals.
                            Overrides --format and omits the summary table.
                            Rows inside multiline literals keep their original text.
@@ -48,6 +60,7 @@ Examples:
   node "<skill-dir>/scripts/measure.mjs" --path "src/**/*.rs" --path "web/**/*.js" --format markdown
   node "<skill-dir>/scripts/measure.mjs" --path "src/**/*.rs" --format csv --filter "load|save" --output "complexity.csv"
   node "<skill-dir>/scripts/measure.mjs" --path "scripts/input-files.mjs" --filter "languageFor" --explain
+  node "<skill-dir>/scripts/measure.mjs" --path "src/**/*.rs" --filter "telemetry::SelectedHeading::new" --explain
 
 Notes:
 * An outer is a function without an enclosing function.
@@ -59,6 +72,16 @@ Notes:
   Use JSON for full precision, Halstead counts, and diagnostics.
   Use `--explain` to inspect score increments line by line.
 * Function records contain `name`, `location`, `metrics`, `halstead_counts`, and `error`.
+  `name` is the qualified name. Every format shows the same name with its own
+  escaping (Markdown escapes punctuation, JSON and CSV escape backslashes and
+  control characters), and a copy from any format works in `--filter`:
+  Rust `module::Type::method` without `crate::`, with the module path taken from
+  the file path (`telemetry::SelectedHeading::new`, `<Heading as Display>::fmt`
+  for `impl Display for Heading`, `Trait::method` for default methods);
+  JavaScript `Class.method`, `Class.get size`, `Class.#secret`, `obj.method`,
+  without a file prefix. A function without a name or binding is
+  `(anonymous@line:column)`, prefixed by its class or object, e.g.
+  `Worker.(anonymous@9:3)`. See the generic metric rules for details.
   The metrics are `cognitive_complexity` and `halstead_volume`. The Halstead counts are
   `n1` and `n2` for occurrences, and `eta1` and `eta2` for distinct items. Locations use
   `file:line:column:length`; read the three numeric fields from the right.
@@ -89,7 +112,7 @@ The [JSON report schema](references/report-schema.json) defines the fields for a
 
    * This skill defines no quality thresholds. Do not label code defective or recommend refactoring solely because of a score.
 
-2. Run `--explain` for the selected outer using its file and name prefix.
+2. Run `--explain` for the selected outer using its file and qualified name, e.g. `--filter "SelectedHeading::new"` or `--filter "(anonymous@15:16)"`.
 
    * Inspect Cognitive points and the Halstead count changes in the annotated source. Consult the original comments when needed.
    * Nested functions and closures contribute to the outer's result.
@@ -102,7 +125,7 @@ The [JSON report schema](references/report-schema.json) defines the fields for a
 ### Compare revisions
 
 * Measure both revisions with the same analyzer, rules, input scope, and filter.
-* Match corresponding functions using their source context. Locations can change, and names need not be unique.
+* Match corresponding functions using their qualified names and source context. Locations, and therefore anonymous names, can change; names need not be unique.
 * Explain each metric's change using the changed constructs and required behavior. Use the Halstead counts to distinguish changes in occurrences from changes in the number of distinct items.
 * When code moves into another outer, inspect both functions. A lower score in the original function can reflect redistribution.
 * After an authorized refactoring, rerun measurements and relevant behavior tests. A lower score alone does not prove improvement.

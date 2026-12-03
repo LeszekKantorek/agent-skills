@@ -48,7 +48,7 @@ test('CSV quotes name and location delimiters with the metric columns', async ()
     assert.equal(result.status, 0, result.stderr);
     assert.deepEqual(result.stdout.split('\n').slice(3), [
       'Name,Location,Cognitive,Halstead Volume,Error',
-      '"""save,x""","a,b.js:1:12:12",0,0.00,None',
+      `"o.['save,x']","a,b.js:1:12:12",0,0.00,None`,
       '',
     ]);
   } finally {
@@ -142,7 +142,7 @@ test('Markdown and CSV always show Error and preserve diagnostics in JSON and st
     assert.equal(json.status, 1);
     const report = JSON.parse(json.stdout);
     assert.equal(report.functions.length, 0);
-    assert.equal(report.diagnostics[0].name, 'bad');
+    assert.equal(report.diagnostics[0].name, 'a::bad');
     assert.equal(report.diagnostics[0].location, 'a.rs:1:1:28');
 
     for (const filter of ['bad', 'good', 'none']) {
@@ -158,15 +158,15 @@ test('Markdown and CSV always show Error and preserve diagnostics in JSON and st
       assert.match(md.stderr, /rust-unsupported-macro-arguments/);
       assert.equal(csv.stderr, md.stderr);
       if (filter === 'bad') {
-        assert.match(md.stdout, /^\| bad \|.*rust-unsupported-macro-arguments/m);
-        assert.match(csv.stdout, /^bad,.*rust-unsupported-macro-arguments/m);
+        assert.match(md.stdout, /^\| a::bad \|.*rust-unsupported-macro-arguments/m);
+        assert.match(csv.stdout, /^a::bad,.*rust-unsupported-macro-arguments/m);
       } else {
         assert.doesNotMatch(md.stdout, /rust-unsupported-macro-arguments/);
         assert.doesNotMatch(csv.stdout, /rust-unsupported-macro-arguments/);
       }
       if (filter === 'good') {
-        assert.match(md.stdout, /^\| good \|.* \| None \|$/m);
-        assert.match(csv.stdout, /^good,.*,None$/m);
+        assert.match(md.stdout, /^\| a::good \|.* \| None \|$/m);
+        assert.match(csv.stdout, /^a::good,.*,None$/m);
       }
     }
   } finally {
@@ -210,21 +210,22 @@ test('quoted method and anonymous callback use one location across formats and f
     for (const result of [json, md, csv, explain]) assert.equal(result.status, 0, result.stderr);
     const functions = JSON.parse(json.stdout).functions;
     const expected = [
-      ['"foo:bar"', `a.js:1:${source.indexOf('"foo:bar"') + 1}:${'"foo:bar"(){}'.length}`],
-      [null, `a.js:1:${source.indexOf('()=>{}') + 1}:${'()=>{}'.length}`],
+      ["o.['foo:bar']", `a.js:1:${source.indexOf('"foo:bar"') + 1}:${'"foo:bar"(){}'.length}`],
+      [`(anonymous@1:${source.indexOf('()=>{}') + 1})`, `a.js:1:${source.indexOf('()=>{}') + 1}:${'()=>{}'.length}`],
     ];
     assert.deepEqual(functions.map(({name, location}) => [name, location]), expected);
     const decode = text => text.replace(/\\([\\`*_\[\]()|!~#])/g, '$1').replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&');
     const rows = md.stdout.split('\n').filter(line => line.startsWith('| ') && !line.includes('---')).slice(1).map(line => line.split('|').slice(1,3).map(cell => decode(cell.trim())));
-    assert.deepEqual(rows, expected.map(([name, location]) => [name ?? '(anonymous)', location]));
+    assert.deepEqual(rows, expected);
     const csvRows = csv.stdout.trimEnd().split('\n').slice(4);
     const scores = '0,0.00,None';
-    assert.deepEqual(csvRows, [`"""foo:bar""",${expected[0][1]},${scores}`, `(anonymous),${expected[1][1]},${scores}`]);
+    assert.deepEqual(csvRows, expected.map(([name, location]) => `${name},${location},${scores}`));
     const headings = [...explain.stdout.matchAll(/^## (.*?) — (.*?)$/gm)].map(match => match.slice(1).map(decode));
-    assert.deepEqual(headings, expected.map(([name, location]) => [name ?? '(anonymous)', location]));
-    const filtered = run(dir, '--path', 'a.js', '--filter', '(anonymous)');
+    assert.deepEqual(headings, expected);
+    assert.deepEqual(JSON.parse(run(dir, '--path', 'a.js', '--filter', '(anonymous)').stdout).functions, []);
+    const filtered = run(dir, '--path', 'a.js', '--filter', expected[1][0]);
     assert.equal(filtered.status, 0, filtered.stderr);
-    assert.deepEqual(JSON.parse(filtered.stdout).functions, []);
+    assert.deepEqual(JSON.parse(filtered.stdout).functions.map(({name, location}) => [name, location]), [expected[1]]);
   } finally { await rm(dir, {recursive:true, force:true}); }
 });
 

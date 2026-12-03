@@ -6,8 +6,8 @@ import { prepare as prepareRust } from '../scripts/analyzers/rust/analyze-ast.mj
 
 test('finds only outer functions and preserves anonymous names', async () => {
   for (const [language, source, names] of [
-    ['javascript', 'function outer(){function inner(){} const x = () => 1;} const save = () => {}; const load = function named() {}; export default () => {};', ['outer', 'save', 'named', null]],
-    ['rust', 'fn outer(){fn inner(){} let a = || 1;} fn next(){}', ['outer', 'next']],
+    ['javascript', 'function outer(){function inner(){} const x = () => 1;} const save = () => {}; const load = function named() {}; export default () => {};', ['outer', 'save', 'named', '(anonymous@1:129)']],
+    ['rust', 'fn outer(){fn inner(){} let a = || 1;} fn next(){}', ['fixture::outer', 'fixture::next']],
   ]) {
     const parsed = await parse(source, language);
     try {

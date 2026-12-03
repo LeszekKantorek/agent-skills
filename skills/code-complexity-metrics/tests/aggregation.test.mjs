@@ -49,8 +49,8 @@ test('multiline calls and Cognitive contributions retain source rows after dispo
 });
 test('module and function DSL diagnostics do not poison independent function',async()=>{
  for(const source of ['unknown! { fn hidden() {} => custom }\nfn good(){if ready {}}','fn bad(){if ready {} unknown!(a; => b);}\nfn good(){if ready {}}']) {
-  const f=await actual(source,'rust','dsl'), r=aggregate([f]);const good=r.functions.find(x=>x.name==='good');assert.deepEqual(good.metrics,score(1));assert.ok(r.diagnostics.length);assert.ok(!r.functions.some(x=>x.name==='hidden'));
-  if(source.startsWith('unknown')) assert.equal(r.functionDiscoveryComplete,false);else {const bad=r.functions.find(x=>x.name==='bad');assert.deepEqual(bad.metrics,score());assert.deepEqual(bad.knownScore,score(1));}
+  const f=await actual(source,'rust','dsl'), r=aggregate([f]);const good=r.functions.find(x=>x.name==='dsl::good');assert.deepEqual(good.metrics,score(1));assert.ok(r.diagnostics.length);assert.ok(!r.functions.some(x=>x.name==='dsl::hidden'));
+  if(source.startsWith('unknown')) assert.equal(r.functionDiscoveryComplete,false);else {const bad=r.functions.find(x=>x.name==='dsl::bad');assert.deepEqual(bad.metrics,score());assert.deepEqual(bad.knownScore,score(1));}
  }
 });
 

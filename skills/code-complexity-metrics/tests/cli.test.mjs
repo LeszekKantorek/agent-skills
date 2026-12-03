@@ -39,7 +39,7 @@ test('CSV format writes filtered metrics and explain still produces Markdown',as
  const dir=await mkdtemp(path.join(os.tmpdir(),'metrics-'));
  try {
   await writeFile(path.join(dir,'a,b.js'),'function process(){save();} function other(){}');
-  const r=run(dir,'--path','a,b.js','--format','csv','--filter','proc','--output','report.csv');
+  const r=run(dir,'--path','a,b.js','--format','csv','--filter','process','--output','report.csv');
   assert.equal(r.status,0);assert.equal(r.stdout,'');
   const csv=await readFile(path.join(dir,'report.csv'),'utf8');
   assert.match(csv,/^# Code Complexity Metrics\n# Files: 1 · Functions: 1 of 2\n/);
@@ -99,18 +99,19 @@ test('filter matches prefixes, preserves every matching outer and does not hide 
   assert.equal('analyzed_files' in report,false);
  } finally {await rm(dir,{recursive:true,force:true})}
 });
-test('filter selects name prefixes and presents only their files in JSON and Markdown',async()=>{
+test('filter selects whole name segments and presents only their files in JSON and Markdown',async()=>{
  const dir=await mkdtemp(path.join(os.tmpdir(),'metrics-'));
  try {
   await writeFile(path.join(dir,'a.js'),'function process(){} function processExtra(){} function Process(){}');
   await writeFile(path.join(dir,'b.js'),'function save(){}');
   await writeFile(path.join(dir,'c.js'),'function other(){}');
-  const args=['--path','*.js','--filter','proc|sav'];
+  const args=['--path','*.js','--filter','process|save'];
   const json=run(dir,...args,'--format','json'); assert.equal(json.status,0);
   const report=JSON.parse(json.stdout);
-  assert.deepEqual(report.functions.map(f=>f.name),['process','processExtra','save']);
+  assert.deepEqual(report.functions.map(f=>f.name),['process','save']);
   assert.deepEqual([...new Set(report.functions.map(f=>f.location.split(':').slice(0,-3).join(':')))],['a.js','b.js']);
-  assert.deepEqual(report.summary,{files:3,functions_found:5,functions_presented:3,function_discovery_complete:true,has_errors:false});
+  assert.deepEqual(report.summary,{files:3,functions_found:5,functions_presented:2,function_discovery_complete:true,has_errors:false});
+  assert.deepEqual(JSON.parse(run(dir,'--path','*.js','--filter','proc|sav').stdout).functions,[]);
   for(const mode of [['--format','markdown'],['--explain']]) {
    const md=run(dir,...args,...mode); assert.equal(md.status,0);
    assert.match(md.stdout,/a\.js/); assert.match(md.stdout,/b\.js/); assert.doesNotMatch(md.stdout,/c\.js/);

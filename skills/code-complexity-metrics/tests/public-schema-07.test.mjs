@@ -50,8 +50,9 @@ const complete = {
 };
 test('schema closes all report objects and validates required fields and types', () => {
   const empty = structuredClone(complete); Object.assign(empty.summary, {files: 0, functions_found: 0, functions_presented: 0}); empty.files = []; empty.functions = []; empty.diagnostics = [];
-  const partial = structuredClone(complete); partial.functions[0].error = 'X'; partial.functions[0].name = null; partial.diagnostics[0] = { error: 'X', name: null, location: 'x.js:0:0:null' }; partial.summary.has_errors = true;
+  const partial = structuredClone(complete); partial.functions[0].error = 'X'; partial.functions[0].name = '(anonymous@1:1)'; partial.diagnostics[0] = { error: 'X', name: null, location: 'x.js:0:0:null' }; partial.summary.has_errors = true;
   for (const report of [empty, complete, partial]) assert.ok(valid(schema, report));
+  for (const name of [null, '']) { const r = structuredClone(complete); r.functions[0].name = name; assert.equal(valid(schema, r), false, String(name)); }
   let count = 0;
   function check(fragment, value, parts) {
     const s = schemaAt(fragment);
@@ -72,7 +73,8 @@ test('schema closes all report objects and validates required fields and types',
   for (const location of [':1:1:2', 'x:0:1:2', 'x:1:0:2', 'x:1:1:-1', 'x:1:1:null', 'x:1:1:2\n', 'x:1:1:2\r', 'x:1:1:2\u2028', 'x:1:1:2\u2029']) { const r = structuredClone(complete); r.functions[0].location = location; assert.equal(valid(schema, r), false, location); }
   for (const location of ['x:0:1:2', 'x:1:0:2', 'x:0:0:-1', 'x:1:1:null', ':0:0:null', 'x:0:0:null\n', 'x:0:0:1\r']) { const r = structuredClone(complete); r.diagnostics[0].location = location; assert.equal(valid(schema, r), false, location); }
   for (const location of ['x:0:0:0', 'x:0:0:null']) { const r = structuredClone(complete); r.diagnostics[0] = { error: 'X', name: null, location }; assert.ok(valid(schema, r), location); r.diagnostics[0].name = 'f'; assert.equal(valid(schema, r), false, location); }
-  for (const name of ['f', null]) { const r = structuredClone(complete); r.diagnostics[0] = { error: 'X', name, location: 'C:/a:b.js:1:2:0' }; assert.ok(valid(schema, r)); }
+  for (const name of ['f', '(anonymous@1:2)']) { const r = structuredClone(complete); r.diagnostics[0] = { error: 'X', name, location: 'C:/a:b.js:1:2:0' }; assert.ok(valid(schema, r)); }
+  for (const name of [null, '']) { const r = structuredClone(complete); r.diagnostics[0] = { error: 'X', name, location: 'C:/a:b.js:1:2:0' }; assert.equal(valid(schema, r), false, String(name)); }
   for (const fileId of ['/x.js', 'C:/x.js', String.raw`C:\\x.js`, String.raw`\\\\server\\share\\x.js`, '//server/share/x.js']) { const r = structuredClone(complete); r.files[0].fileId = fileId; assert.ok(valid(schema, r), fileId); }
   for (const fileId of ["C:\\x.js", "\\\\server\\share\\x.js", '/x\ny', String.raw`/x\q`]) { const r = structuredClone(complete); r.files[0].fileId = fileId; assert.equal(valid(schema, r), false, fileId); }
   for (const fileId of [String.raw`/x\ny`, String.raw`/x\\ny`, String.raw`/x\u0085`]) { const r = structuredClone(complete); r.files[0].fileId = fileId; assert.ok(valid(schema, r), fileId); }

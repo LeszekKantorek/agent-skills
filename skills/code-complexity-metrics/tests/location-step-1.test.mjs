@@ -28,12 +28,12 @@ test('prepares locations for every outer before filtering and preserves selected
   const file = path.join(process.cwd(), 'sample.js');
   const first = record('1', file, 'f', start, start + 'function f(){}'.length, 0, 3);
   const second = record('2', file, 'f', next, source.length, 1, 0);
-  const hidden = record('3', file, null, source.length, source.length, 1, 14);
+  const hidden = record('3', file, 'g', source.length, source.length, 1, 14);
   const result = makeReport(aggregate([hidden, second, first]), 'f');
   assert.deepEqual(result.selected, [first, second]);
   assert.deepEqual(result.report.functions.map(item => item.location), ['sample.js:1:4:14', 'sample.js:2:1:14']);
   assert.deepEqual(result.functionLocationsById.get('1'), { name: 'f', location: 'sample.js:1:4:14' });
-  assert.deepEqual(result.functionLocationsById.get('3'), { name: null, location: 'sample.js:2:15:0' });
+  assert.deepEqual(result.functionLocationsById.get('3'), { name: 'g', location: 'sample.js:2:15:0' });
 });
 
 test('uses native Windows paths for same-drive, different-drive and UNC locations', { skip: process.platform !== 'win32' }, () => {

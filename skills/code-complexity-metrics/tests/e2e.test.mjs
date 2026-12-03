@@ -21,7 +21,7 @@ test('pinned clone: deterministic output, manual examples, output file and uncha
  const a=run(...args), b=run(...args); assert.equal(a.status,0);assert.equal(b.status,0);assert.equal(a.stdout,b.stdout);
  const report=JSON.parse(a.stdout);
  // events: if at closure depth +2, else +1, nested match +3.
- const expected={clamp:0,svgElement:1,setAttributes:1,validHeading:2,events:6};
+ const expected={clamp:0,svgElement:1,setAttributes:1,validHeading:2,'http::sse::events':6};
  for(const [name,expectedScore] of Object.entries(expected)) {
   const m=report.functions.find(f=>f.name===name)?.metrics;
   assert.equal(m?.cognitive_complexity,expectedScore,name);
@@ -46,9 +46,9 @@ test('pinned clone glob scope covers both languages and remains deterministic',a
  const before=await Promise.all(paths.map(hash));
  const a=run(...args),b=run(...args);assert.equal(a.status,0);assert.equal(b.status,0);assert.equal(a.stdout,b.stdout);
  const report=JSON.parse(a.stdout);
- const owner=report.functions.find(f=>f.name==='native_owners_cannot_cross_threads_or_be_shared');
+ const owner=report.functions.find(f=>f.name==='providers::simconnect::native::tests::native_owners_cannot_cross_threads_or_be_shared');
  assert.ok(owner); assert.equal(owner.error,null); assert.equal(owner.metrics.cognitive_complexity,0);
- assert.ok(!report.diagnostics.some(d=>d.name==='native_owners_cannot_cross_threads_or_be_shared'));
+ assert.ok(!report.diagnostics.some(d=>d.name==='providers::simconnect::native::tests::native_owners_cannot_cross_threads_or_be_shared'));
  assert.equal(report.summary.files,68);assert.equal(paths.filter(f=>f.endsWith('.rs')).length,34);assert.equal(paths.filter(f=>f.endsWith('.js')).length,34);
  assert.equal('analyzed_files' in report,false);
  assert.deepEqual(await Promise.all(paths.map(hash)),before);

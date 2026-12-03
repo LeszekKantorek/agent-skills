@@ -1,6 +1,6 @@
 # Rust metric rules
 
-Rules version: **3.0**.
+Rules version: **3.1**.
 
 The [generic metric rules](generic-metric-rules.md) define Cognitive scoring and function ownership. Apply the [recursive composition rules](generic-metric-rules.md#recursive-composition) at every nesting level.
 
@@ -12,6 +12,17 @@ The Rust analyzer copies the parser tree, including node types, child roles, rel
 * An `async` block preserves the current function owner.
 * Macro invocations and definitions create no function records.
 * Rust `cfg` attributes leave the written source in scope.
+
+## Function names
+
+* The qualified name is `module::Type::function` without a `crate::` prefix, for example `telemetry::SelectedHeading::new`.
+* The module path comes from the file path below the nearest ancestor directory with `Cargo.toml`. Below `src/` it is the directories plus the file stem, without a final `mod`. The crate roots `src/lib.rs` and `src/main.rs` add no segment, `src/providers/simconnect/event.rs` gives `providers::simconnect::event`, `src/a/mod.rs` gives `a`, and `src/a/lib.rs` gives `a::lib`. `mod` declarations and `#[path]` attributes are not followed.
+* Binary targets, integration tests, examples and benchmarks use the path below `src/bin/`, `tests/`, `examples/` or `benches/`, without a final `main` or `mod` unless it is the only segment: `src/bin/cli.rs` and `src/bin/cli/main.rs` give `cli`, `src/bin/main.rs` gives `main`, `tests/heading.rs` gives `heading`, `tests/support/mod.rs` gives `support`. A file directly beside `Cargo.toml`, such as `build.rs`, uses its stem. Without any `Cargo.toml`, the file stem is the module path.
+* An inline `mod name { … }` adds `name`. `impl Type` adds `Type` without its path or generic arguments: `impl<T> a::Foo<T>` adds `Foo`. As in rustc paths, a type that is not a plain path (trait object, reference, slice, array, tuple, function pointer or qualified path) is bracketed as one segment: `impl dyn a::Trait + Send` adds `<dyn a::Trait + Send>`, `impl [u8]` adds `<[u8]>`.
+* `impl Trait for Type` adds `<Type as Trait>`. The trait loses its path but keeps generic arguments, so `impl fmt::Display for Heading` gives `<Heading as Display>::fmt` and `impl From<io::Error> for Failure` gives `<Failure as From<io::Error>>::from`. Whitespace in types is normalized.
+* A trait default method is `Trait::method`.
+* A closure bound directly by `let`, `const` or `static` takes the binding name. Any other closure outside a function is anonymous, for example `config::(anonymous@12:31)`.
+* Macro definitions create no names.
 
 ## Cognitive Complexity
 

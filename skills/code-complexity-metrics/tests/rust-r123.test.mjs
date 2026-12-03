@@ -43,7 +43,7 @@ test('R123-02: a cfg attribute does not filter a complete expression',async()=>{
 
 test('R123-02: attributed module closure is discovered; incomplete lists remain unsupported',async()=>{
  const s='m!(#[cfg(all())] (|| {}));\nfn good(){}', p=await run(s), nodes=walk(p.tree), macro=nodes.find(n=>n.type==='macro_invocation'), closure=nodes.find(n=>n.type==='closure_expression');
- assert.deepEqual(p.diagnostics,[]); assert.deepEqual(p.functions.map(f=>f.name),[null,'good']);
+ assert.deepEqual(p.diagnostics,[]); assert.deepEqual(p.functions.map(f=>f.name),['file::(anonymous@1:19)','file::good']);
  assert.deepEqual(p.functions.map(f=>f.id),['["file",0]','["file",1]']);
  assert.equal(p.ownerByNode.get(macro),null); assert.equal(p.ownerByNode.get(closure),p.functions[0].id);
  assert.equal(score(closure),0); assert.equal(closure.startPosition.row,0); assert.equal(p.functions[1].root.startPosition.row,1);

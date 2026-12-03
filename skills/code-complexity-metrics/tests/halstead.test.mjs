@@ -62,7 +62,7 @@ for (const {name, language, source, ops, operands, counts, volume, display, call
   test('Halstead matches the manual ' + language + ' ' + name + ' tally', async () => {
     const {report, selected, result} = await measure(source, language);
     assert.deepEqual(report.diagnostics, []);
-    assert.deepEqual(report.functions.map(fn => fn.name), [name]);
+    assert.deepEqual(report.functions.map(fn => fn.name), [language === 'rust' ? `input::${name}` : name]);
     const [fn] = report.functions;
     assert.deepEqual(fn.halstead_counts, counts);
     assert.equal(fn.metrics.halstead_volume, volume);
@@ -113,7 +113,7 @@ test('JavaScript counts outer parameters and nested headers but not the outer co
     + '    return inner;\n  } };\n  return obj;\n} };';
   const {report, selected} = await measure(source, 'javascript');
   assert.deepEqual(report.diagnostics, []);
-  assert.deepEqual(report.functions.map(fn => fn.name), [null]);
+  assert.deepEqual(report.functions.map(fn => fn.name), ['widget.(anonymous@1:18)']);
   const tally = keys(selected[0].halsteadOccurrences);
   for (const name of ['outerDefault', 'innerKey', 'innerDefault', 'closureDefault', 'localDefault', 'emit', 'local', 'function', '=>']) {
     assert.ok(tally.includes(name), name);

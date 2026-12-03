@@ -17,7 +17,7 @@ test('E08 unsupported macro preserves known local explain and null metrics', asy
   } finally {
     parser.dispose();
   }
-  assert.deepEqual(analysis.functions.map(fn => fn.name), ['bad', 'good']);
+  assert.deepEqual(analysis.functions.map(fn => fn.name), ['negative::bad', 'negative::good']);
   const [bad, good] = analysis.functions;
   const macro = walk(analysis.tree).find(node => node.type === 'macro_invocation');
   assert.deepEqual(macro.score, {cognitive: 0});

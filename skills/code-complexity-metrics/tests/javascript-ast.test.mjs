@@ -26,13 +26,13 @@ test('step 4: computed names preserve surrounding owners even through a function
   assert.equal(p.ownerByNode.get(name),env); assert.equal(p.ownerByNode.get(params),own); assert.equal(p.ownerByNode.get(body),own);
   const arrow=find(name,'arrow_function')[0]; assert.equal(p.ownerByNode.get(arrow),outer?env:p.functions.find(f=>f.root===arrow).id);
   assert.equal(p.ownerByNode.get(find(name,'call_expression').find(n=>slice(s,n)==='key()')),p.ownerByNode.get(arrow));
-  assert.equal(p.functions.length,outer?1:2); assert.equal(p.functions.find(f=>f.root===method)?.name,outer?undefined:null);
+  assert.equal(p.functions.length,outer?1:2); assert.equal(p.functions.find(f=>f.root===method)?.name,outer?undefined:'o.(anonymous@1:13)'); if(!outer) assert.equal(p.functions.find(f=>f.root===arrow).name,'o.(anonymous@1:15)');
  }
 });
 
 test('step 4: names and function boundaries',async()=>{
  const s='const handler = () => 1; const x = function named() {}; consume(function(){}); const o = { m() {}, [key()]() {} }; class C { static init(){} static { work(); } }';
- const p=await get(s); assert.deepEqual(p.functions.map(f=>f.name),['handler','named',null,'m',null,'init']);
+ const p=await get(s); assert.deepEqual(p.functions.map(f=>f.name),['handler','named','(anonymous@1:65)','o.m','o.(anonymous@1:100)','C.init']);
  assert.equal(find(p.tree,'class_static_block').length,1); assert.equal(p.ownerByNode.get(find(p.tree,'class_static_block')[0]),null);
  assert.equal(p.diagnostics.length,0);
 });

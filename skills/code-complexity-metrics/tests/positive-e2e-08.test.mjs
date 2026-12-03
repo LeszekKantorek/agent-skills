@@ -121,6 +121,7 @@ for (const [language, file, source, expected] of cases) {
       });
       for (const format of ['json', 'markdown', 'csv', 'explain']) {
         const args = format === 'explain' ? ['--explain'] : ['--format', format];
+        const qualified = language === 'rust' ? 'f::f' : 'f';
         const output = run(...args);
         assert.equal(output.status, 0, `${format}: ${output.stderr}`);
         assert.equal(output.stderr, '');
@@ -132,11 +133,11 @@ for (const [language, file, source, expected] of cases) {
           assert.equal(report.summary.has_errors, false);
           assert.equal(report.summary.function_discovery_complete, true);
         } else if (format === 'markdown') {
-          const row = output.stdout.split('\n').find(line => line.startsWith('| f |'));
+          const row = output.stdout.split('\n').find(line => line.startsWith(`| ${qualified} |`));
           assert.ok(row);
           assert.equal(row.split('|')[3].trim(), String(expected));
         } else if (format === 'csv') {
-          const row = output.stdout.split('\n').find(line => line.startsWith('f,'));
+          const row = output.stdout.split('\n').find(line => line.startsWith(`${qualified},`));
           assert.ok(row);
           assert.equal(row.split(',')[2], String(expected));
         } else {

@@ -107,7 +107,7 @@ function createFunctionRecords(functions, fileId) {
     const invalidOrDuplicate = !Array.isArray(identity) || identity.length !== 2
       || identity[0] !== fileId || !Number.isSafeInteger(identity[1]) || identity[1] < 0
       || JSON.stringify(identity) !== f.id || records.has(f.id)
-      || !(typeof f.name === 'string' || f.name === null) || !f.root;
+      || typeof f.name !== 'string' || f.name === '' || !f.root;
     if (invalidOrDuplicate) throw Error('Invalid or duplicate function');
 
     records.set(f.id, {

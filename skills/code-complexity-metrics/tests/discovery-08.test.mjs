@@ -15,7 +15,7 @@ test('E08 module macro discovery and independent outer survive every format and 
   const json=run();assert.equal(json.status,1,json.stderr);
   const report=JSON.parse(json.stdout);
   assert.equal(report.summary.function_discovery_complete,false);
-  assert.deepEqual(report.functions.map(f=>f.name),['good']);
+  assert.deepEqual(report.functions.map(f=>f.name),['input::good']);
   assert.equal(report.functions[0].metrics.cognitive_complexity,0);
   assert.equal(report.diagnostics.length,1);
   const d=report.diagnostics[0];

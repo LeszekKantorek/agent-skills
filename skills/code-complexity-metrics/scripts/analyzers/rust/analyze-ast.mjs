@@ -7,6 +7,7 @@ import {parseMacroSemicolons} from './macro-semicolons.mjs';
 import {parseMacroTypes} from './macro-types.mjs';
 import {parseMacroDeclarations} from './macro-declarations.mjs';
 import {docAttributeProbe, collectExpressionDocs} from './macro-docs.mjs';
+import {rustModulePath} from './module-path.mjs';
 
 const annotationSensitiveTypes = new Set([
   'string_literal', 'raw_string_literal', 'char_literal', 'block_comment',
@@ -185,29 +186,86 @@ function recoverMacro(language, token, source, offset, copy, make) {
   return profile(language, token, source, offset, copy, make);
 }
 
+const text = (node, source) => source.slice(node.startIndex, node.endIndex);
+const anonymous = node => `(anonymous@${node.startPosition.row + 1}:${node.startPosition.column + 1})`;
+const field = (node, name) => node.children.find(child => child.field === name);
+
+// Written type text with insignificant whitespace removed, e.g. `From<io::Error>`.
+function compactType(node, source) {
+  // Spaces inside delimiters and around `::` go; a space after a closing
+  // delimiter stays, as in `dyn Tr<A> + Send`.
+  return text(node, source).replace(/\s+/g, ' ')
+    .replace(/ ?:: ?/g, '::').replace(/([<([]) /g, '$1').replace(/ ([>)\]])/g, '$1')
+    .replace(/(\w) </g, '$1<').replace(/ ?, ?/g, ', ').replace(/ ?\+ ?/g, ' + ').replace(/ ?-> ?/g, ' -> ');
+}
+
+// A plain type path; qualified paths such as `<T as Trait>::Assoc` are not.
+function isPathType(node) {
+  if (node.type === 'type_identifier' || node.type === 'primitive_type') return true;
+  if (node.type === 'generic_type') return isPathType(field(node, 'type'));
+  if (node.type !== 'scoped_type_identifier') return false;
+  const qualified = n => n.type === 'bracketed_type' || n.children.some(qualified);
+  const path = field(node, 'path');
+  return !path || !qualified(path);
+}
+
+// The implemented type without its path or generic arguments: `impl<T> a::Foo<T>` is `Foo`.
+function implementedType(node, source) {
+  if (!isPathType(node)) return compactType(node, source);
+  if (node.type === 'generic_type') return implementedType(field(node, 'type'), source);
+  if (node.type === 'scoped_type_identifier') return text(field(node, 'name'), source);
+  if (node.type === 'type_identifier' || node.type === 'primitive_type') return text(node, source);
+  return compactType(node, source);
+}
+
+// The trait without its path but with generic arguments: `fmt::Display` is `Display`.
+function traitName(node, source) {
+  if (node.type === 'generic_type') {
+    const args = field(node, 'type_arguments');
+    return traitName(field(node, 'type'), source) + (args ? compactType(args, source) : '');
+  }
+  if (node.type === 'scoped_type_identifier') return text(field(node, 'name'), source);
+  return compactType(node, source);
+}
+
+function scopeSegment(node, source) {
+  const isInlineModule = node.type === 'mod_item' && field(node, 'body');
+  if (isInlineModule) return text(field(node, 'name'), source);
+  if (node.type === 'trait_item') return text(field(node, 'name'), source);
+  if (node.type !== 'impl_item') return null;
+  const typeNode = field(node, 'type'), type = implementedType(typeNode, source);
+  const trait = field(node, 'trait');
+  if (trait) return `<${type} as ${traitName(trait, source)}>`;
+  // As in rustc paths, a type that is not a path is bracketed: `<dyn a::Trait + Send>`.
+  return isPathType(typeNode) ? type : `<${type}>`;
+}
+
 function functionName(node, parent, source) {
-  const name = node.children.find(child => child.field === 'name');
-  if (name) return source.slice(name.startIndex, name.endIndex);
+  const name = field(node, 'name');
+  if (name) return text(name, source);
   const canUseBindingName = node.type === 'closure_expression' && node.field === 'value' &&
     ['let_declaration', 'const_item', 'static_item'].includes(parent?.type);
-  if (!canUseBindingName) return null;
-  const binding = parent.children.find(child =>
+  const binding = canUseBindingName && parent.children.find(child =>
     child.type === 'identifier' && (child.field === 'pattern' || child.field === 'name'));
-  return binding ? source.slice(binding.startIndex, binding.endIndex) : null;
+  return binding ? text(binding, source) : anonymous(node);
 }
 
 function findOuters(tree, source, fileId) {
   const functions = [], ownerByNode = new Map();
-  function assign(node, owner = null, excluded = false, parent = null) {
+  const modulePath = rustModulePath(fileId);
+  function assign(node, owner = null, excluded = false, parent = null, scope = modulePath) {
     const definition = excluded || node.type === 'macro_definition';
     const isOuterFunction = !definition && owner === null &&
       (node.type === 'function_item' || node.type === 'closure_expression');
     if (isOuterFunction) {
       owner = outerId(fileId, functions.length);
-      functions.push({id: owner, name: functionName(node, parent, source), root: node});
+      const name = [...scope, functionName(node, parent, source)].join('::');
+      functions.push({id: owner, name, root: node});
     }
+    const segment = owner === null && !definition ? scopeSegment(node, source) : null;
+    const childScope = segment === null ? scope : [...scope, segment];
     ownerByNode.set(node, owner);
-    for (const child of node.children) assign(child, owner, definition, node);
+    for (const child of node.children) assign(child, owner, definition, node, childScope);
   }
   assign(tree);
   return {functions, ownerByNode};

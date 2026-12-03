@@ -1,6 +1,6 @@
 # Generic metric rules
 
-Rules version: **3.0**.
+Rules version: **3.1**.
 
 The shared rules and the relevant language document form one scoring profile:
 
@@ -19,6 +19,13 @@ The shared rules and the relevant language document form one scoring profile:
 * Syntax without an equivalent does not require an artificial counterpart. Arbitrary semantically equivalent programs need not have the same scores.
 * Cognitive Complexity is a nonnegative integer. Halstead Volume uses a nonnegative number calculated from integer counts. A result with an error describes the contributions that remain after excluding affected physical lines.
 * Reference totals are expectations derived from the rules, not a test execution report.
+
+### Function names
+
+* Each outer record has a qualified **name**: the written name or binding of the outer, preceded by the names of the enclosing scopes that are not functions. The language documents define the scopes and separators.
+* An outer without a written name or binding is **anonymous** and is named `(anonymous@line:column)`, using the 1-based line and UTF-16 column of its start, as in its location. Within a named scope it receives the scope prefix, for example `Worker.(anonymous@9:3)`.
+* Names are not unique. Nested functions have no records and therefore no names.
+* Report filters split a name into segments at `::` and `.` outside `<...>`, `(...)` and `[...]`; a quoted key directly after `[` is opaque, while other quotes, such as Rust lifetimes in `[&'a str]`, are ordinary characters. A pattern matches a contiguous run of whole segments. The pattern is tried as written and with Markdown backslash escapes and the entities `&lt;`, `&gt;`, `&amp;` and `&#N;` decoded, against both the name and its public JSON/CSV text, so a name copied from any output format matches.
 
 Table examples use pseudocode; `outer`, `select`, and `closure` denote language-independent constructs. Points describe only the named construct unless the rule specifies a total. Language documents map syntax to these rules and define exceptions.
 

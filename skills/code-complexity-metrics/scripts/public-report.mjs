@@ -40,6 +40,90 @@ function compareDiagnostics(a, b) {
     || compare(a.error, b.error) || compare(a.name, b.name);
 }
 
+// End index of the `[...]` group opening at `start`. A quote directly after `[`
+// opens a quoted JavaScript key whose text is opaque, so ['p(q'] or ['a]b'] stays
+// one group; other quotes, such as Rust lifetimes in [&'a str], are ordinary.
+function bracketEnd(text, start) {
+  const quote = text[start + 1];
+  let i = start + 1;
+  if (quote === '"' || quote === "'") {
+    for (i = start + 2; i < text.length && text[i] !== quote; i++) if (text[i] === '\\') i++;
+    i++;
+  }
+  for (let depth = 1; i < text.length; i++) {
+    if (text[i] === '[') depth++;
+    else if (text[i] === ']' && --depth === 0) return i;
+  }
+  return text.length - 1;
+}
+
+// Split a qualified name or pattern at `::` and `.` outside brackets, so that
+// `<Heading as Display>`, `(anonymous@15:16)` and `['a.b']` each stay one segment.
+function nameSegments(name) {
+  const segments = [];
+  let depth = 0, current = '';
+  for (let i = 0; i < name.length; i++) {
+    const char = name[i];
+    if (char === '[') {
+      const end = bracketEnd(name, i);
+      current += name.slice(i, end + 1);
+      i = end;
+      continue;
+    }
+    if (char === '<' || char === '(') depth++;
+    else if ((char === '>' && name[i - 1] !== '-') || char === ')') depth = Math.max(0, depth - 1);
+    const separator = depth === 0 ? (char === '.' ? 1 : name.startsWith('::', i) ? 2 : 0) : 0;
+    if (separator) { segments.push(current); current = ''; i += separator - 1; }
+    else current += char;
+  }
+  segments.push(current);
+  return segments;
+}
+
+// Split a filter at `|` outside `[...]` groups; `\|` copied from Markdown is literal.
+function filterAlternatives(filter) {
+  const alternatives = [];
+  let current = '';
+  for (let i = 0; i < filter.length; i++) {
+    const char = filter[i];
+    if (char === '\\' && i + 1 < filter.length) { current += char + filter[++i]; continue; }
+    if (char === '[') { const end = bracketEnd(filter, i); current += filter.slice(i, end + 1); i = end; continue; }
+    if (char === '|') { alternatives.push(current); current = ''; }
+    else current += char;
+  }
+  alternatives.push(current);
+  return alternatives;
+}
+
+// Patterns copied from a Markdown table or heading lose its escapes and entities:
+// `\(anonymous@9:3\)` is `(anonymous@9:3)` and `&lt;T as U&gt;` is `<T as U>`.
+const markdownText = pattern => pattern
+  .replace(/\\([\\`*_[\]()|!~#])/g, '$1')
+  .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
+  .replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&');
+
+// A pattern segment equals a name segment, or names the property of a JavaScript accessor.
+const segmentMatches = (pattern, segment) => pattern === segment || /^[gs]et /.test(segment) && segment.slice(4) === pattern;
+
+const unique = values => [...new Set(values)];
+
+/**
+ * Each `|` alternative matches a contiguous run of whole name segments. A name
+ * copied from any output format selects it: the pattern is tried as written and
+ * with Markdown escapes decoded, against both the raw name and its public
+ * (JSON and CSV) text, whose backslashes and control characters are escaped.
+ */
+export function nameMatcher(filter) {
+  const alternatives = filterAlternatives(filter).flatMap(pattern => unique([pattern, markdownText(pattern)])).map(nameSegments);
+  return name => unique([name, publicText(name)]).map(nameSegments).some(segments =>
+    alternatives.some(pattern => {
+      for (let start = 0; start + pattern.length <= segments.length; start++) {
+        if (pattern.every((part, offset) => segmentMatches(part, segments[start + offset]))) return true;
+      }
+      return false;
+    }));
+}
+
 export function makeReport(aggregate, filter) {
   const ordered = [...aggregate.functions].sort((a, b) =>
     compare(a.fileId, b.fileId) || a.rootRange.startIndex - b.rootRange.startIndex || compare(a.id, b.id));
@@ -53,8 +137,8 @@ export function makeReport(aggregate, filter) {
       location: `${path}:${row}:${column}:${length}` }];
   }));
   const functionLocationsById = new Map([...locations].map(([id, { name, location }]) => [id, { name, location }]));
-  const prefixes = filter === undefined ? null : filter.split('|');
-  const selected = ordered.filter(record => !prefixes || record.name !== null && prefixes.some(prefix => record.name.startsWith(prefix)));
+  const matches = filter === undefined ? null : nameMatcher(filter);
+  const selected = ordered.filter(record => !matches || matches(record.name));
   const diagnostics = aggregate.diagnostics.map(diagnostic => {
     const outer = locations.get(diagnostic.owner);
     if (outer) return { ...outer, error: publicText(errorText(diagnostic)) };
@@ -137,7 +221,7 @@ function summaryTable(report, encodeText = String, encodeName = encodeText) {
   const columns = [...metricColumns, 'Error'];
   const rows = report.functions.map(record => {
     const {cognitive_complexity: cognitive, halstead_volume: volume} = record.metrics;
-    return [encodeName(record.name ?? '(anonymous)'), encodeText(record.location), label(cognitive),
+    return [encodeName(record.name), encodeText(record.location), label(cognitive),
       volume.toFixed(2), encodeText(record.error ?? 'None')];
   });
   return {columns, rows};
@@ -281,7 +365,7 @@ export function markdown(report, selected, aggregate, explain = false) {
     const record = report.functions[index];
     const sourceRecord = selected[index];
     const {n1, n2, eta1, eta2} = record.halstead_counts;
-    output += `## ${headerCell(record.name ?? '(anonymous)', functionNameCell)} — ${headerCell(record.location)}\n`;
+    output += `## ${headerCell(record.name, functionNameCell)} — ${headerCell(record.location)}\n`;
     output += `Cognitive: ${label(record.metrics.cognitive_complexity)}\n`;
     output += `Halstead Volume: ${record.metrics.halstead_volume.toFixed(2)} (N1 = ${n1}, N2 = ${n2}, Eta1 = ${eta1}, Eta2 = ${eta2})\n\n`;
     output += renderExplain(sourceRecord, aggregate);

@@ -1,6 +1,6 @@
 # JavaScript metric rules
 
-Rules version: **3.0**.
+Rules version: **3.1**.
 
 The [generic metric rules](generic-metric-rules.md) define shared scoring, ownership, and table notation. This document specifies JavaScript syntax mappings and exceptions.
 
@@ -31,6 +31,15 @@ function process() {              // outer: separate result
 function calculate() {}           // separate outer
 const refresh = () => {};         // arrow outside another function: separate result
 ```
+
+## Function names
+
+* Names have no module or file prefix; the file is in the location. Segments are joined with `.`.
+* A class declaration or named class expression adds its name. An unnamed class expression or object literal adds the name it is bound to by a variable declarator, property, class field or assignment, for example `obj.method` or `exports.api.call`. An unbound object or class adds no segment: `use({ option() {} })` reports `option`.
+* Methods, static methods and private methods use their written key: `Worker.run`, `Worker.create`, `Worker.#secret`. A string key that is an identifier name or an integer loses its quotes (`'ok'() {}` gives `o.ok`). Any other string or numeric key is bracketed and quoted so that it stays one segment: `'a.b'() {}` gives `o.['a.b']`, `1.5() {}` gives `o.[1.5]`, and a key containing `'` or `\` is written as a JSON string (`o.["it's"]`). Keys use the string value, so `'it\'s'` and `"it's"` give the same name. Getters and setters are `Class.get size` and `Class.set size`; a filter segment `size` matches both.
+* A function declaration or named function expression uses its own name, also when it is bound: `named: function inner() {}` gives `obj.inner`.
+* An unnamed function expression or arrow function uses its binding: a variable (`const save = () => {}` gives `save`), a property (`obj.prop`), a class field (`Worker.handler`) or the target of `=`, `||=`, `&&=` or `??=` made of identifiers (`Worker.prototype.extra`). Other compound assignments such as `+=` do not bind. A leading `this` is dropped from an assignment target: `class Outer { static { this.x = () => 1; } }` gives `Outer.x`, and a top-level `this.t = () => 1` gives `t`. Parentheses around the value keep its binding: `const w = (() => 1)` gives `w`.
+* Callbacks, unnamed IIFEs, `export default function () {}` and computed keys such as `['computed' + 1]() {}` are anonymous, for example `(anonymous@15:16)` or `Worker.(anonymous@9:3)`.
 
 ## Cognitive Complexity
 

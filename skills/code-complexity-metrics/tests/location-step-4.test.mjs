@@ -33,7 +33,7 @@ function fixture(name = '  a\n\\n\r\t\x00\x7f\x85\u2028\u2029|,"`<&amp;  ') {
 }
 test('all representations consume the same once-normalized values', () => {
   const aggregate = fixture();
-  const prepared = makeReport(aggregate, '  a\n');
+  const prepared = makeReport(aggregate);
   const json = JSON.parse(JSON.stringify(prepared.report));
   const expectedName = String.raw`  a\n\\n\r\t\u0000\u007F\u0085\u2028\u2029|,"` + '`<&amp;  ';
   assert.equal(json.functions[0].name, expectedName);
@@ -59,6 +59,10 @@ test('all representations consume the same once-normalized values', () => {
   assert.equal(markdown(prepared.report, prepared.selected, aggregate), md);
   assert.equal(csv(prepared.report).split('\n')[4], csvLine);
   assert.equal(makeReport(aggregate, String.raw`  a\n`).report.functions.length, 0);
+  // The filter matches the raw name and its public text, so copies from any format select it.
+  assert.equal(makeReport(fixture('  a\n.rest'), '  a\n').report.functions.length, 1);
+  assert.equal(makeReport(fixture('  a\n.rest'), String.raw`  a\n`).report.functions.length, 1);
+  assert.equal(makeReport(fixture('  a\n.rest'), '  a').report.functions.length, 0);
 });
 test('Markdown preserves empty, whitespace, literal entities, and backslashes next to pipes', () => {
   for (const name of ['', ' ', '  ', ' &#32; ', '\u00a0\u2002 a\u202fb \u2002\u202f', '\u00a0\u2002\u202f', String.raw`\|`, String.raw`\\|tail`, String.raw`a|\|b`]) {

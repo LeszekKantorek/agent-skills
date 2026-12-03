@@ -9,7 +9,7 @@
  * @typedef {{cognitive: number}} Score
  * @typedef {{type: string, field: string|null, isNamed: boolean, startPosition: Position, endPosition: Position, startIndex: number, endIndex: number, children: AnalyzeNode[], score: Score}} AnalyzeNode
  * @typedef {string} OuterId
- * @typedef {{id: OuterId, name: string|null, root: AnalyzeNode}} ReportedFunction
+ * @typedef {{id: OuterId, name: string, root: AnalyzeNode}} ReportedFunction
  * @typedef {'cognitive'|'halstead'} Metric
  * @typedef {{node: AnalyzeNode, category: 'operator', key: string, range: Range} | {node: AnalyzeNode, category: 'operand', kind: string, key: string, range: Range}} HalsteadOccurrence
  * @typedef {{code: string, category: 'input'|'parse'|'unsupported'|'internal', message: string, fileId: string, range: Range|null, owner: OuterId|null, affectedMetrics: Metric[], affectsFunctionDiscovery: boolean}} Diagnostic

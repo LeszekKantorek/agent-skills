@@ -12,23 +12,24 @@ import {fileURLToPath} from 'node:url';
 
 const cli = fileURLToPath(new URL('../scripts/measure.mjs', import.meta.url));
 const walk = node => [node, ...node.children.flatMap(walk)];
+// ANON stands for the anonymous name at the fragment's start, e.g. C.(anonymous@1:21).
 const cases = [
-  ['instance', 'class C { handler = () => work(); }', 'handler', '() => work()'],
-  ['static', 'class C { static handler = () => work(); }', 'handler', '() => work()'],
-  ['private', 'class C { #handler = () => work(); }', '#handler', '() => work()'],
-  ['private-static', 'class C { static #handler = () => work(); }', '#handler', '() => work()'],
-  ['number', 'class C { 123 = () => work(); }', null, '() => work()'],
-  ['string', 'class C { "handler" = () => work(); }', null, '() => work()'],
-  ['computed', 'class C { [key()] = () => work(); }', null, '() => work()'],
-  ['named', 'class C { handler = function named(){work();}; }', 'named', 'function named(){work();}'],
-  ['anonymous-function', 'class C { handler = function(){work();}; }', 'handler', 'function(){work();}'],
-  ['generator', 'class C { using = function*(){work();}; }', 'using', 'function*(){work();}'],
-  ['indirect', 'class C { handler = wrap(() => work()); }', null, '() => work()'],
-  ['object', 'const obj = { handler: () => work() };', null, '() => work()'],
-  ['method', 'class C { handler(){work();} }', 'handler', 'handler(){work();}'],
+  ['instance', 'class C { handler = () => work(); }', 'C.handler', '() => work()'],
+  ['static', 'class C { static handler = () => work(); }', 'C.handler', '() => work()'],
+  ['private', 'class C { #handler = () => work(); }', 'C.#handler', '() => work()'],
+  ['private-static', 'class C { static #handler = () => work(); }', 'C.#handler', '() => work()'],
+  ['number', 'class C { 123 = () => work(); }', 'C.123', '() => work()'],
+  ['string', 'class C { "handler" = () => work(); }', 'C.handler', '() => work()'],
+  ['computed', 'class C { [key()] = () => work(); }', 'C.ANON', '() => work()'],
+  ['named', 'class C { handler = function named(){work();}; }', 'C.named', 'function named(){work();}'],
+  ['anonymous-function', 'class C { handler = function(){work();}; }', 'C.handler', 'function(){work();}'],
+  ['generator', 'class C { using = function*(){work();}; }', 'C.using', 'function*(){work();}'],
+  ['indirect', 'class C { handler = wrap(() => work()); }', 'C.ANON', '() => work()'],
+  ['object', 'const obj = { handler: () => work() };', 'obj.handler', '() => work()'],
+  ['method', 'class C { handler(){work();} }', 'C.handler', 'handler(){work();}'],
 ];
 
-for (const [label, source, expectedName, fragment] of cases) {
+for (const [label, source, nameTemplate, fragment] of cases) {
   test(`R19 field names ${label}: prepare, owner, scores and CLI filter`, async () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'metrics19-name-'));
     try {
@@ -47,6 +48,7 @@ for (const [label, source, expectedName, fragment] of cases) {
       assert.equal(prepared.functions.length, 1);
       const fn = prepared.functions[0];
       const start = source.indexOf(fragment), end = start + fragment.length;
+      const expectedName = nameTemplate.replace('ANON', `(anonymous@1:${start + 1})`);
       const id = JSON.stringify([file, 0]);
       assert.equal(fn.name, expectedName);
       assert.equal(fn.id, id);
@@ -71,7 +73,7 @@ for (const [label, source, expectedName, fragment] of cases) {
       assert.equal(result.functions[0].byRow.has(1), false);
 
       const run = (...args) => spawnSync(process.execPath, [cli, '--path', file, ...args], {cwd: dir, encoding: 'utf8'});
-      const json = run(), selected = run('--filter', expectedName ?? 'handler'), explain = run('--explain');
+      const json = run(), selected = run('--filter', expectedName), explain = run('--explain');
       for (const output of [json, selected, explain]) {
         assert.equal(output.status, 0, output.stderr);
         assert.equal(output.stderr, '');
@@ -82,8 +84,8 @@ for (const [label, source, expectedName, fragment] of cases) {
       assert.equal(report.functions[0].location, `input.js:1:${start + 1}:${fragment.length}`);
       assert.equal(report.functions[0].name, expectedName);
       assert.equal(report.functions[0].metrics.cognitive_complexity, 0);
-      assert.equal(filtered.functions.length, expectedName === null ? 0 : 1);
-      if (expectedName !== null) assert.equal(filtered.functions[0].location, `input.js:1:${start + 1}:${fragment.length}`);
+      assert.equal(filtered.functions.length, 1);
+      assert.equal(filtered.functions[0].location, `input.js:1:${start + 1}:${fragment.length}`);
       assert.ok(explain.stdout.includes(fragment));
       assert.match(explain.stdout, /Cognitive: 0/);
     } finally {

@@ -96,27 +96,105 @@ function copySyntax(root, range) {
   return {tree, issues, comments, unsafe};
 }
 
+const anonymous = node => `(anonymous@${node.startPosition.row + 1}:${node.startPosition.column + 1})`;
+const memberPathTypes = new Set(['identifier', 'property_identifier', 'private_property_identifier', 'this']);
+const logicalAssignments = new Set(['||=', '&&=', '??=']);
+const plainKey = /^(?:[\p{L}_$][\p{L}\p{N}_$]*|\d+)$/u;
+const singleEscapes = {b: '\b', f: '\f', n: '\n', r: '\r', t: '\t', v: '\v', 0: '\0'};
+
+// The character value of one string literal escape sequence.
+function unescape(sequence) {
+  const body = sequence.slice(1);
+  if (/^[xu]/.test(body)) return String.fromCodePoint(parseInt(body.slice(1).replace(/[{}]/g, ''), 16));
+  if (/^(?:\r\n|[\r\n\u2028\u2029])$/.test(body)) return '';
+  // Legacy octal escapes such as \101; \8 and \9 are the digits themselves.
+  if (/^[0-7]{1,3}$/.test(body)) return String.fromCharCode(parseInt(body, 8));
+  return singleEscapes[body] ?? body;
+}
+
+// Identifier names may contain \uXXXX or \u{\u2026} escapes; equal names compare equal.
+const decodeIdentifier = name => name.replace(/\\u(?:\{([0-9a-fA-F]+)\}|([0-9a-fA-F]{4}))/g,
+  (_, braced, plain) => String.fromCodePoint(parseInt(braced ?? plain, 16)));
+
+function nameReader(source) {
+  const text = node => source.slice(node.startIndex, node.endIndex);
+  const identifier = node => decodeIdentifier(text(node));
+  const field = (node, name) => node.children.find(c => c.field === name);
+  // A written property key; computed keys have no static name. Keys other than
+  // identifier names and integers are bracketed and quoted, e.g. ['a.b'] or
+  // [1.5], so that they remain one name segment.
+  function keyName(key) {
+    if (!key || key.type === 'computed_property_name') return null;
+    if (key.type === 'private_property_identifier') return identifier(key);
+    const value = key.type === 'string' ? key.children.map(c =>
+      c.type === 'string_fragment' ? text(c) : c.type === 'escape_sequence' ? unescape(text(c)) : '').join('') : key.type === 'number' ? text(key) : identifier(key);
+    if (plainKey.test(value)) return value;
+    if (key.type === 'number') return `[${value}]`;
+    // Equal key values give equal names, however the literal was written.
+    return /['\\]/.test(value) ? `[${JSON.stringify(value)}]` : `['${value}']`;
+  }
+  // `a.b.c = …` names its value; computed or call targets do not. A leading
+  // `this` is dropped: `this.x = …` names `x` within the enclosing scope.
+  function memberPath(node) {
+    if (memberPathTypes.has(node.type)) return [identifier(node)];
+    if (node.type !== 'member_expression') return null;
+    const object = memberPath(field(node, 'object')), property = field(node, 'property');
+    return object === null || !property ? null : [...object, identifier(property)];
+  }
+  function assignmentTarget(left) {
+    const path = memberPath(left);
+    if (path?.[0] === 'this') path.shift();
+    return path?.length ? path.join('.') : null;
+  }
+  // The name a value receives from its declaration, property, field or
+  // assignment. `site` is the value itself or its outermost parentheses.
+  function bindingName({node, parent}) {
+    if (node.field === 'value' && parent?.type === 'variable_declarator') {
+      const name = field(parent, 'name');
+      return name?.type === 'identifier' ? identifier(name) : null;
+    }
+    if (node.field === 'value' && parent?.type === 'pair') return keyName(field(parent, 'key'));
+    if (node.field === 'value' && parent?.type === 'field_definition') return keyName(field(parent, 'property'));
+    const isAssignment = parent?.type === 'assignment_expression' ||
+      (parent?.type === 'augmented_assignment_expression' && logicalAssignments.has(field(parent, 'operator')?.type));
+    if (node.field === 'right' && isAssignment) return assignmentTarget(field(parent, 'left'));
+    return null;
+  }
+  function functionName(node, site) {
+    if (node.type === 'method_definition') {
+      const name = keyName(field(node, 'name'));
+      if (name === null) return anonymous(node);
+      const accessor = node.children.find(c => !c.isNamed && (c.type === 'get' || c.type === 'set'));
+      return accessor ? `${accessor.type} ${name}` : name;
+    }
+    const own = field(node, 'name');
+    if (own) return identifier(own);
+    return bindingName(site) ?? anonymous(node);
+  }
+  // Classes and object literals outside functions qualify their members. An
+  // unnamed object or class adds no segment.
+  function scopeName(node, site) {
+    if (node.type === 'class_declaration' || node.type === 'class') {
+      const own = field(node, 'name');
+      return own ? identifier(own) : bindingName(site);
+    }
+    return node.type === 'object' ? bindingName(site) : null;
+  }
+  return {functionName, scopeName};
+}
+
 function findOuters(tree, source, fileId) {
   const records = [], ownerByNode = new Map();
-  const text = node => source.slice(node.startIndex, node.endIndex);
-  function assign(node, owner = null, parent = null) {
+  const {functionName, scopeName} = nameReader(source);
+  function assign(node, owner = null, site = {node, parent: null}, scope = []) {
     const enclosing = owner;
     const isOuterFunction = functions.has(node.type) && owner === null;
     if (isOuterFunction) {
       owner = outerId(fileId, records.length);
-      const explicit = node.children.find(c => c.field === 'name');
-      let binding = null;
-      const isVariableInitializer = node.field === 'value' && parent?.type === 'variable_declarator';
-      if (isVariableInitializer) {
-        const isVariableNameNode = child =>
-          child.field === 'name' && child.type === 'identifier';
-        binding = parent.children.find(isVariableNameNode);
-      } else if (node.field === 'value' && parent?.type === 'field_definition') {
-        binding = parent.children.find(c => c.field === 'property' && ['property_identifier','private_property_identifier'].includes(c.type));
-      }
-      const label = explicit && explicit.type !== 'computed_property_name' ? explicit : (!explicit ? binding : null);
-      records.push({id:owner, name:label ? text(label) : null, root:node});
+      records.push({id:owner, name:[...scope, functionName(node, site)].join('.'), root:node});
     }
+    const segment = owner === null ? scopeName(node, site) : null;
+    const childScope = segment === null ? scope : [...scope, segment];
     ownerByNode.set(node, owner);
     for (const child of node.children) {
       // Computed names execute in the definition's surrounding context. This
@@ -124,7 +202,9 @@ function findOuters(tree, source, fileId) {
       const usesEnclosingOwner = node.type === 'method_definition' &&
         ((child.field === 'name' && child.type === 'computed_property_name') || child.field === 'decorator');
       const childOwner = usesEnclosingOwner ? enclosing : owner;
-      assign(child, childOwner, node);
+      // Parentheses keep the binding of the value they enclose.
+      const childSite = node.type === 'parenthesized_expression' && child.isNamed ? site : {node: child, parent: node};
+      assign(child, childOwner, childSite, childScope);
     }
   }
   assign(tree);

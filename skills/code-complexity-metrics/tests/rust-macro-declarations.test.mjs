@@ -21,7 +21,7 @@ test('M14 full declarations in module and outer retain original locations and or
   assert.equal(items.map(n=>source.slice(n.startIndex,n.endIndex)).join('\n'),content.trim().split('\n').map(x=>x.trim()).join('\n'));
   assert.equal(walk(m).filter(n=>n.type==='call_expression').length,7);
   for(const n of items) assert.equal(p.ownerByNode.get(n),outer?p.functions[0].id:null);
-  assert.deepEqual(p.functions.map(f=>f.name),outer?['f','g']:['g']);
+  assert.deepEqual(p.functions.map(f=>f.name),outer?['file::f','file::g']:['file::g']);
   assert.equal(sum(walk(m)),0);
  }
 });
@@ -32,7 +32,7 @@ test('declaration list recurses into expressions, types and closures',async()=>{
  assert.equal(walk(m).find(n=>n.type==='closure_expression') && p.functions.length,1);
  for(const name of ['size()','check()','load()','other()','value()']) assert.ok(walk(m).some(n=>n.type==='call_expression' && source.slice(n.startIndex,n.endIndex)===name),name);
  assert.ok(sum(walk(m))>0);
- const q=await run('m!{static C: fn() = || call();}\nfn g(){}'); assert.deepEqual(q.diagnostics,[]); assert.deepEqual(q.functions.map(f=>f.name),['C','g']);
+ const q=await run('m!{static C: fn() = || call();}\nfn g(){}'); assert.deepEqual(q.diagnostics,[]); assert.deepEqual(q.functions.map(f=>f.name),['file::C','file::g']);
 });
 test('incomplete, mixed, template and metavariable lists are rejected atomically',async()=>{
  for(const content of ['static A:T=load(); static B:T=;', 'static A:T=load(); expr()', 'static A:T=load(); fn other(){}', 'static A:T;', 'static $name:T=load();', 'static A:T=$value;', 'static A:T=load(); #[cfg(test)]', 'static A:T=load(); ,']) {
@@ -48,7 +48,7 @@ test('single declaration is recovered without a synthetic wrapper',async()=>{
 test('doc comments have the same list position requirements as attributes',async()=>{
  for(const doc of ['/// docs\n','/** docs */']) {
   const source=`m!{${doc} /* ordinary */ static X:fn()=|| load(); // ordinary\n}\nfn g(){}`;
-  const p=await run(source); assert.deepEqual(p.diagnostics,[],doc); assert.deepEqual(p.functions.map(f=>f.name),['X','g']);
+  const p=await run(source); assert.deepEqual(p.diagnostics,[],doc); assert.deepEqual(p.functions.map(f=>f.name),['file::X','file::g']);
  }
  for(const suffix of ['/// dangling\n','/** dangling */','#[doc="dangling"]']) {
   const p=await run(`m!{static X:fn()=|| load(); ${suffix}}\nfn g(){}`); assert.ok(p.diagnostics.length,suffix);
@@ -67,7 +67,7 @@ test('direct doc attributes occur only at the initializer boundary',async()=>{
     const m=walk(p.tree).find(n=>n.type==='macro_invocation'); assert.equal(m.children.filter(n=>n.field==='declaration').length,0);
    }
    const p=await run(`m!{${keyword} X:fn()= /* ordinary */ ${doc} /* ordinary */ || load();}\nfn g(){}`);
-   assert.deepEqual(p.diagnostics,[]); assert.deepEqual(p.functions.map(f=>f.name),['X','g']);
+   assert.deepEqual(p.diagnostics,[]); assert.deepEqual(p.functions.map(f=>f.name),['file::X','file::g']);
   }
   for(const doc of ['/*! inner */','//! inner\n']) {const p=await run(`m!{${keyword} X:T=${doc} load();}`);assert.ok(p.diagnostics.length,doc);}
   const plain=await run(`m!{${keyword} /* a */ X /* b */ : T /* c */ = load() /* d */;}`);assert.deepEqual(plain.diagnostics,[]);

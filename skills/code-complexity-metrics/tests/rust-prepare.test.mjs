@@ -31,8 +31,8 @@ test('step 2: wrapper rejects injected statements', async () => {
 });
 test('step 2: functions, closure ownership and module uncertainty', async () => {
  const source='unknown!(value; => count); fn good(){ m!(|| { work() }); macro_rules! x { () => { fn hidden(){} } } }'; const p=await prepared(source), all=walk(p.tree);
- assert.deepEqual(p.functions.map(f=>f.name),['good']); const good=p.functions[0]; const closure=all.find(n=>n.type==='closure_expression'); assert.equal(p.ownerByNode.get(closure),good.id); assert.ok(p.diagnostics.some(d=>d.owner===null && d.affectsFunctionDiscovery));
- const module=await prepared('m!({ fn inner() {} });'); assert.deepEqual(module.functions.map(f=>f.name),['inner']);
+ assert.deepEqual(p.functions.map(f=>f.name),['file::good']); const good=p.functions[0]; const closure=all.find(n=>n.type==='closure_expression'); assert.equal(p.ownerByNode.get(closure),good.id); assert.ok(p.diagnostics.some(d=>d.owner===null && d.affectsFunctionDiscovery));
+ const module=await prepared('m!({ fn inner() {} });'); assert.deepEqual(module.functions.map(f=>f.name),['file::inner']);
 });
 test('step 2: literals and comments remain independent presentation ranges', async () => {
  const source='fn f(){\n let a="one\n// literal";\n m!(r#"two\n// literal"#, /* actual */ call()); // tail\n}'; const p=await prepared(source);
@@ -49,7 +49,7 @@ test('step 2: parser nodes and delimiters retain fields and source roles', async
 import ts from '../vendor/tree-sitter/tree-sitter.js';
 test('review 02: malformed original macro delimiters preserve parse diagnostics and no partial arguments', async () => {
  for (const source of ['fn f(){ m!(a, b } fn z(){}', 'fn f(){ m!{a) ; b}; } fn z(){}']) {
-  const p=await prepared(source), f=p.functions.find(x=>x.name==='f'), z=p.functions.find(x=>x.name==='z'), macro=walk(p.tree).find(x=>x.type==='macro_invocation');
+  const p=await prepared(source), f=p.functions.find(x=>x.name==='file::f'), z=p.functions.find(x=>x.name==='file::z'), macro=walk(p.tree).find(x=>x.type==='macro_invocation');
   assert.ok(f && z); assert.ok(p.diagnostics.some(d=>d.category==='parse' && d.owner===f.id && !d.affectsFunctionDiscovery)); assert.ok(!p.diagnostics.some(d=>d.owner===z.id)); assert.equal(macro.children.filter(x=>x.field==='argument').length,0);
  }
 });
@@ -63,12 +63,12 @@ test('review 02: presentation covers unsupported macros and excluded definitions
 });
 test('review 02: macro definition boundaries and local discovery', async () => {
  const broken=await prepared('macro_rules! x { () => { fn hidden() {} } fn good() {}');
- assert.deepEqual(broken.functions.map(f=>f.name),['good']); assert.ok(broken.diagnostics.some(d=>d.category==='parse' && d.owner===null && d.affectsFunctionDiscovery));
- const local=await prepared('fn f() { let x = ; } fn good() {}'); const f=local.functions.find(x=>x.name==='f');
+ assert.deepEqual(broken.functions.map(f=>f.name),['file::good']); assert.ok(broken.diagnostics.some(d=>d.category==='parse' && d.owner===null && d.affectsFunctionDiscovery));
+ const local=await prepared('fn f() { let x = ; } fn good() {}'); const f=local.functions.find(x=>x.name==='file::f');
  assert.ok(local.diagnostics.some(d=>d.category==='parse' && d.owner===f.id && !d.affectsFunctionDiscovery));
 });
 test('review 02: const and static closure names', async () => {
- const p=await prepared('const HANDLER: fn() = || {}; static CALLBACK: fn() = || {};'); assert.deepEqual(p.functions.map(f=>f.name),['HANDLER','CALLBACK']);
+ const p=await prepared('const HANDLER: fn() = || {}; static CALLBACK: fn() = || {};'); assert.deepEqual(p.functions.map(f=>f.name),['file::HANDLER','file::CALLBACK']);
 });
 test('review 02: auxiliary parser and tree are disposed for success, rejection and exceptions', async () => {
  const parsed=await parse('fn f(){}','rust'), events=[], pd=ts.Parser.prototype.delete, td=ts.Tree.prototype.delete, pp=ts.Parser.prototype.parse;
@@ -84,41 +84,41 @@ test('review 02: auxiliary parser and tree are disposed for success, rejection a
 
 test('review recheck: damaged outer boundary marks discovery incomplete without inventing functions', async () => {
  const source='fn a(){ foo(\nfn b() {}\nfn c() {}', p=await prepared(source);
- assert.deepEqual(p.functions.map(f=>f.name),['a','c']);
+ assert.deepEqual(p.functions.map(f=>f.name),['file::a','file::c']);
  const a=p.functions[0], c=p.functions[1];
  assert.ok(p.diagnostics.some(d=>d.category==='parse' && d.owner===a.id && d.affectsFunctionDiscovery));
  assert.ok(!p.diagnostics.some(d=>d.owner===c.id));
 });
 test('review recheck: isolated erroneous declarator retains complete discovery', async () => {
  const p=await prepared('fn f(){ let x = = 1; } fn good() {}');
- assert.deepEqual(p.functions.map(f=>f.name),['f','good']); const f=p.functions[0], good=p.functions[1];
+ assert.deepEqual(p.functions.map(f=>f.name),['file::f','file::good']); const f=p.functions[0], good=p.functions[1];
  assert.ok(p.diagnostics.some(d=>d.category==='parse' && d.owner===f.id));
  assert.ok(p.diagnostics.filter(d=>d.owner===f.id).every(d=>!d.affectsFunctionDiscovery));
  assert.ok(!p.diagnostics.some(d=>d.owner===good.id));
 });
 test('review recheck: nested recovery in a declaration does not prove discovery', async () => {
  const p=await prepared('fn a(){ let x = foo(\nfn b() {}\n); } fn c() {}');
- assert.deepEqual(p.functions.map(f=>f.name),['a','c']); const a=p.functions[0], c=p.functions[1];
+ assert.deepEqual(p.functions.map(f=>f.name),['file::a','file::c']); const a=p.functions[0], c=p.functions[1];
  assert.ok(p.diagnostics.some(d=>d.owner===a.id && d.affectsFunctionDiscovery));
  assert.ok(!p.diagnostics.some(d=>d.owner===c.id));
 });
 test('review final: malformed macro cannot hide a function boundary', async () => {
  for (const delimiter of ['(', '[']) {
   const source=`fn a(){ m!${delimiter}x } fn c(){} } fn d(){}`, p=await prepared(source);
-  assert.deepEqual(p.functions.map(f=>f.name),['a','d']); const [a,d]=p.functions;
+  assert.deepEqual(p.functions.map(f=>f.name),['file::a','file::d']); const [a,d]=p.functions;
   assert.ok(p.diagnostics.some(x=>x.category==='parse' && x.owner===a.id && x.affectsFunctionDiscovery));
   assert.ok(!p.diagnostics.some(x=>x.owner===d.id));
   assert.equal(walk(a.root).filter(n=>n.field==='argument').length,0);
  }
 });
 test('review final: missing macro close at intact body boundary remains local', async () => {
- const p=await prepared('fn a(){ m!(x, b } fn c(){}'); assert.deepEqual(p.functions.map(f=>f.name),['a','c']);
+ const p=await prepared('fn a(){ m!(x, b } fn c(){}'); assert.deepEqual(p.functions.map(f=>f.name),['file::a','file::c']);
  assert.ok(p.diagnostics.some(d=>d.category==='parse' && d.owner===p.functions[0].id && !d.affectsFunctionDiscovery));
  assert.ok(!p.diagnostics.some(d=>d.owner===p.functions[1].id));
 });
 test('review final: nested recovery and a later macro close do not establish a safe boundary', async () => {
  for (const source of ['fn a(){ m!(x } fn c(){} ) } fn d(){}','fn a(){ outer!(inner!(x } fn c(){} ) } fn d(){}']) {
-  const p=await prepared(source); assert.deepEqual(p.functions.map(f=>f.name),['a','d']); const [a,d]=p.functions;
+  const p=await prepared(source); assert.deepEqual(p.functions.map(f=>f.name),['file::a','file::d']); const [a,d]=p.functions;
   assert.ok(p.diagnostics.some(x=>x.category==='parse' && x.owner===a.id && x.affectsFunctionDiscovery));
   assert.ok(!p.diagnostics.some(x=>x.owner===d.id));
  }
