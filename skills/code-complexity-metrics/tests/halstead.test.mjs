@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {aggregate} from '../scripts/aggregation.mjs';
 import {parse} from '../scripts/parser.mjs';
 import {analyzerFor} from '../scripts/analyzers/registry.mjs';
-import {aggregate} from '../scripts/aggregation.mjs';
-import {csv, makeReport, markdown} from '../scripts/public-report.mjs';
+import {markdown, makeReport, csv} from '../scripts/public-report.mjs';
 import {explainRow} from './explain-rows.mjs';
 
 async function analyzedFile(source, language) {
@@ -16,16 +16,13 @@ async function analyzedFile(source, language) {
     parsed.dispose();
   }
 }
-
 async function measure(source, language) {
   const file = await analyzedFile(source, language);
   const result = aggregate([file]);
   return {file, result, ...makeReport(result)};
 }
-
 const byLocation = (a, b) => a.range.startIndex - b.range.startIndex || a.range.endIndex - b.range.endIndex;
 const keys = occurrences => [...occurrences].sort(byLocation).map(event => event.key);
-
 const manualCases = [
   {
     name: 'calculate', language: 'javascript',
@@ -57,7 +54,6 @@ const manualCases = [
     callFragment: 'ping();',
   },
 ];
-
 for (const {name, language, source, ops, operands, counts, volume, display, callFragment} of manualCases) {
   test('Halstead matches the manual ' + language + ' ' + name + ' tally', async () => {
     const {report, presented, result} = await measure(source, language);
@@ -82,7 +78,6 @@ for (const {name, language, source, ops, operands, counts, volume, display, call
     assert.doesNotMatch(explain, /Halstead category/);
   });
 }
-
 test('Halstead is zero for empty, operator-only and operand-only vocabularies', async () => {
   const {report} = await measure('function empty(){} function ops(){return; return;} function operands(){a; a;}', 'javascript');
   assert.deepEqual(report.functions.map(fn => fn.halstead_counts), [
@@ -92,7 +87,6 @@ test('Halstead is zero for empty, operator-only and operand-only vocabularies', 
   ]);
   assert.ok(report.functions.every(fn => fn.metrics.halstead_volume === 0));
 });
-
 test('Rust and JavaScript share call, index and member operators without duplicating tokens', async () => {
   for (const [language, prefix] of [['rust', 'fn'], ['javascript', 'function']]) {
     const source = prefix + ' target(){a.items[3].work(load());}';
@@ -105,7 +99,6 @@ test('Rust and JavaScript share call, index and member operators without duplica
     ]);
   }
 });
-
 test('JavaScript counts outer parameters and nested headers but not the outer computed name', async () => {
   const source = 'const widget = { [outerKey()](p = outerDefault()) {\n'
     + '  const obj = { [innerKey()](p = innerDefault()) {\n'
@@ -124,7 +117,6 @@ test('JavaScript counts outer parameters and nested headers but not the outer co
   assert.equal(tally.filter(key => key === 'call').length, 6);
   assert.equal(tally.filter(key => key === '=').length, 6);
 });
-
 // A function in a default parameter belongs to the outer for both metrics.
 // withDefault and plain contain the same arrow, which contributes identically:
 //   operators =>, if, return, conditional, call, return (6);
@@ -164,14 +156,12 @@ test('JavaScript Halstead counts a function in a default parameter like one in t
   const header = sections[0].split(/\r?\n/u).map(explainRow).find(row => row?.fragment.startsWith('export function withDefault'));
   assert.deepEqual(header, {fragment: header.fragment, cognitive: 5, halstead: [7, 9, 6, 7], error: undefined});
 });
-
 test('Rust Halstead counts outer parameters but not the outer name, keyword or return type', async () => {
   const source = 'pub fn run(&self, count: u8) -> u8 { count }\nfn bare() -> u8 { 1 }';
   const {report, presented} = await measure(source, 'rust');
   assert.deepEqual(report.diagnostics, []);
   assert.deepEqual(presented.map(record => keys(record.halsteadOccurrences)), [['self', 'count', 'u8', 'count'], ['1']]);
 });
-
 test('JavaScript distinguishes words by kind and exact source spelling', async () => {
   const source = "function f(){ same; obj.same; 'same'; \"same\"; /same/; 1; 0x1; 1; 'same'; }";
   const {report, presented} = await measure(source, 'javascript');
@@ -185,7 +175,6 @@ test('JavaScript distinguishes words by kind and exact source spelling', async (
     ['number', '1'], ['number', '0x1'], ['number', '1'], ['string', "'same'"],
   ]);
 });
-
 test('JavaScript classifies templates, destructuring and optional access by operation', async () => {
   const backtick = String.fromCharCode(96);
   const source = 'function f() {\r\n'
@@ -209,7 +198,6 @@ test('JavaScript classifies templates, destructuring and optional access by oper
   assert.equal(row?.cognitive, 0);
   assert.deepEqual(row?.halstead, [10, 7, 5, 5]);
 });
-
 test('Rust keeps signed pattern literals exact and analyzes original macro arguments once', async () => {
   const source = 'fn f(n: i32) {\n'
     + '  match n { -1 | -2 => send(1), -8..=-3 => 2, _ => -1 };\n'
@@ -225,7 +213,6 @@ test('Rust keeps signed pattern literals exact and analyzes original macro argum
   assert.ok(!keys(occurrences).includes('skip'));
   assert.deepEqual(keys(occurrences.filter(e => e.key.startsWith('unary'))), ['unary_-']);
 });
-
 test('diagnostic rows mask the occurrence anchor across functions and preserve other rows', async () => {
   const source = 'fn f(){\n  let a = r#"left\nright"#; unknown!(x; => y);\n  keep\n'
     + '    (first(), second()); unknown!(x; => y); } fn same_row(){ a(); }\nfn g(){ good(); }';
@@ -254,7 +241,6 @@ test('diagnostic rows mask the occurrence anchor across functions and preserve o
   assert.deepEqual(makeReport(result, 'g').report.functions, [g]);
   assert.match(csv(report), /g,input\.rs:6:1,\d+,0,2\.00,None\n/u);
 });
-
 test('aggregation rejects out-of-range, unowned and altered Halstead occurrences', async () => {
   for (const edit of [
     event => { event.node = {...event.node}; },

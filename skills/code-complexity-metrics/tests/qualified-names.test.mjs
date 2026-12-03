@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {rm, mkdtemp, mkdir, writeFile} from 'node:fs/promises';
 import {spawnSync} from 'node:child_process';
-import {mkdtemp, mkdir, writeFile, rm} from 'node:fs/promises';
-import os from 'node:os';
-import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {rustModulePath} from '../scripts/analyzers/rust/module-path.mjs';
+import path from 'node:path';
+import os from 'node:os';
 import {matchingNames} from '../scripts/public-report.mjs';
+import {rustModulePath} from '../scripts/analyzers/rust/module-path.mjs';
 
 const cli = fileURLToPath(new URL('../scripts/measure.mjs', import.meta.url));
 const run = (cwd, ...args) => spawnSync(process.execPath, [cli, ...args], {cwd, encoding: 'utf8'});
@@ -23,7 +23,6 @@ async function project(files) {
   }
   return dir;
 }
-
 test('Rust module path comes from the file path below the nearest Cargo.toml', async () => {
   const dir = await project({'Cargo.toml': '[package]\n', 'crates/demo/Cargo.toml': '[package]\n'});
   try {
@@ -44,7 +43,6 @@ test('Rust module path comes from the file path below the nearest Cargo.toml', a
     assert.deepEqual(rustModulePath('relative.rs'), ['relative']);
   } finally { await rm(loose, {recursive: true, force: true}); }
 });
-
 const rustSource = `use std::fmt;
 pub struct SelectedHeading;
 impl SelectedHeading { pub fn new() -> Self { Self } }
@@ -61,7 +59,6 @@ mod tests {
     mod inner { fn new() {} }
 }
 `;
-
 test('Rust qualified names cover impl, impl Trait for, traits, inline modules and closures', async () => {
   const dir = await project({'Cargo.toml': '[package]\n', 'src/telemetry.rs': rustSource, 'src/lib.rs': 'fn root() {}\n', 'tests/heading.rs': 'fn new() {}\n'});
   try {
@@ -80,7 +77,6 @@ test('Rust qualified names cover impl, impl Trait for, traits, inline modules an
     assert.deepEqual(names(dir, '--path', 'src/lib.rs', '--path', 'tests/heading.rs'), ['root', 'heading::new']);
   } finally { await rm(dir, {recursive: true, force: true}); }
 });
-
 test('Rust --filter matches whole contiguous segments', async () => {
   const dir = await project({'Cargo.toml': '[package]\n', 'src/telemetry.rs': rustSource, 'tests/heading.rs': 'fn new() {}\n'});
   try {
@@ -97,7 +93,6 @@ test('Rust --filter matches whole contiguous segments', async () => {
     assert.deepEqual(select('crate::telemetry::top'), []);
   } finally { await rm(dir, {recursive: true, force: true}); }
 });
-
 const shapes = `export class Worker {
   constructor(n) { this.n = n; }
   run(x) { if (x) { return helper(x); } return 0; }
@@ -135,7 +130,6 @@ exports.api = { call() {} };
 Worker.prototype.extra = function () {};
 use({ option() {} });
 `;
-
 test('JavaScript qualified names cover classes, accessors, objects, callbacks and IIFEs', async () => {
   const dir = await project({'shapes.js': shapes});
   try {
@@ -158,7 +152,6 @@ test('JavaScript qualified names cover classes, accessors, objects, callbacks an
     assert.deepEqual(select('Work|(anonymous)|anonymous'), []);
   } finally { await rm(dir, {recursive: true, force: true}); }
 });
-
 test('anonymous names use one convention in Markdown, CSV, explain and diagnostics', async () => {
   const source = '[1].map(x => x);\nuse(() => { return <X/>; });\n';
   const dir = await project({'a.js': source});
@@ -177,7 +170,6 @@ test('anonymous names use one convention in Markdown, CSV, explain and diagnosti
     assert.doesNotMatch(markdown + csv + explain + json.stderr, /\(anonymous\)|\\\(anonymous\\\)/);
   } finally { await rm(dir, {recursive: true, force: true}); }
 });
-
 test('name matcher splits outside brackets and matches accessor properties', () => {
   const matches = (filter, name) => matchingNames(filter, [name]).has(name);
   assert.ok(matches('fmt', 'telemetry::<Heading as Display>::fmt'));
@@ -190,7 +182,6 @@ test('name matcher splits outside brackets and matches accessor properties', () 
   assert.ok(!matches('Worker', 'Worker2.run'));
   assert.ok(!matches('new', 'new_fields_share_state'));
 });
-
 test('Rust impl of a type that is not a path is bracketed as one segment', async () => {
   const source = [
     'impl dyn a::Trait + Send { fn d(&self) {} }',
@@ -215,7 +206,6 @@ test('Rust impl of a type that is not a path is bracketed as one segment', async
     assert.deepEqual(select('<[u8]>'), ['<[u8]>::s']);
   } finally { await rm(dir, {recursive: true, force: true}); }
 });
-
 test('JavaScript bindings: this, parentheses, logical assignment and bracketed keys', async () => {
   const source = [
     'class Outer { static { this.x = () => 1; } }',
@@ -242,7 +232,6 @@ test('JavaScript bindings: this, parentheses, logical assignment and bracketed k
     assert.deepEqual(select('[1.5]'), ['o.[1.5]']);
   } finally { await rm(dir, {recursive: true, force: true}); }
 });
-
 test('Rust lifetimes inside brackets do not open quoted text, in names or patterns', async () => {
   const source = [
     "impl<'a> Lt for [&'a str] { fn lt() {} }",
@@ -265,7 +254,6 @@ test('Rust lifetimes inside brackets do not open quoted text, in names or patter
   assert.ok(matchingNames("[&'a str]|x", ['x']).has('x'));
   assert.ok(matchingNames("[&'a str]|x", ["m::[&'a str]"]).has("m::[&'a str]"));
 });
-
 // Every function name in each output format of one file, as a reader copies it.
 async function copiedNames(dir) {
   const json = names(dir, '--path', 'a.js');
@@ -276,7 +264,6 @@ async function copiedNames(dir) {
   const explain = [...run(dir, '--path', 'a.js', '--explain').stdout.matchAll(/^## (.*?) — /gm)].map(match => match[1]);
   return {json, csv, markdown, explain};
 }
-
 test('names copied from JSON, CSV and Markdown each select exactly their own backslash key', async () => {
   // The key values are a\b and a\\b; a name quotes a key and doubles each backslash again.
   const source = String.raw`const o = { 'a\\b'() {}, 'a\\\\b'() {}, other() {} };`;
@@ -298,7 +285,6 @@ test('names copied from JSON, CSV and Markdown each select exactly their own bac
     assert.deepEqual(names(dir, '--path', 'a.js', '--filter', JSON.stringify(json[0]).slice(1, -1)), []);
   } finally { await rm(dir, {recursive: true, force: true}); }
 });
-
 test('names copied from JSON, CSV and Markdown each select exactly their own entity key', async () => {
   const source = String.raw`const o = { '<'() {}, '&lt;'() {}, '&amp;'() {}, '&'() {}, other() {} };`;
   const dir = await project({'a.js': source});
@@ -315,7 +301,6 @@ test('names copied from JSON, CSV and Markdown each select exactly their own ent
     }
   } finally { await rm(dir, {recursive: true, force: true}); }
 });
-
 test('a pattern is read as written first, and as Markdown only if it selects nothing', () => {
   const select = (filter, candidates) => [...matchingNames(filter, candidates)];
   // As written: a name equal to the pattern wins over the Markdown reading of the same text.
@@ -333,7 +318,6 @@ test('a pattern is read as written first, and as Markdown only if it selects not
   assert.deepEqual(select('x', ['x', 'x']), ['x']);
   assert.deepEqual(select('y', ['x']), []);
 });
-
 test('JavaScript names decode octal string escapes and identifier Unicode escapes', async () => {
   const source = String.raw`const o = { 'oct\101'() {}, 'z\0'() {}, 'n\8'() {}, abc() {}, 'abc2'() {}, x\u{62}() {} };
 class C { priv = () => 1; #q() {} }
@@ -350,7 +334,6 @@ class D { m() {} }`;
     assert.deepEqual(names(dir, '--path', 'a.js', '--filter', 'abc|foo|octA'), ['o.octA', 'o.abc', 'foo']);
   } finally { await rm(dir, {recursive: true, force: true}); }
 });
-
 test('filter patterns copied from Markdown lose Markdown escapes and entities', async () => {
   const dir = await project({'Cargo.toml': '[package]\n', 'src/lib.rs': 'struct H;\nimpl std::fmt::Display for H { fn fmt(&self) {} }\nfn top_level() {}\n', 'a.js': shapes});
   try {
@@ -366,3 +349,31 @@ test('filter patterns copied from Markdown lose Markdown escapes and entities', 
     assert.deepEqual(names(dir, '--path', 'a.js', '--filter', 'Worker.\\(anonymous@9:3\\)|helper'), ['Worker.(anonymous@9:3)', 'helper']);
   } finally { await rm(dir, {recursive: true, force: true}); }
 });
+
+const withDirectory = body => async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'g8-'));
+  try { await body(dir); } finally { await rm(dir, {recursive: true, force: true}); }
+};
+// The report of a run; a run with diagnostics exits with 1 and still writes it.
+const measure = (dir, ...args) => {
+  const result = run(dir, ...args);
+  assert.ok(result.stdout, result.stderr);
+  return JSON.parse(result.stdout);
+};
+test('a code point escape above U+10FFFF in a key or identifier keeps its escape', withDirectory(async dir => {
+  await writeFile(path.join(dir, 'a.mjs'), String.raw`const o = { '\u{110000}'() {}, \u{110000}x() {}, '\u{D800}'() {}, '\uD83D\uDE00'() {}, '\u{1F600}'() {} };
+`);
+  const report = measure(dir, '--path', 'a.mjs');
+  assert.equal(report.summary.has_errors, false);
+  assert.deepEqual(report.diagnostics, []);
+  assert.deepEqual(report.functions.map(f => f.name), [
+    'o.["\\\\u{110000}"]',
+    'o.["\\\\u{110000}x"]',
+    "o.['\ud800']",
+    'o.[\'😀\']',
+    'o.[\'😀\']',
+  ]);
+  // A lone surrogate is written as a JSON escape and as U+FFFD in UTF-8 text.
+  assert.match(run(dir, '--path', 'a.mjs').stdout, /"o\.\['\\ud800'\]"/);
+  assert.match(run(dir, '--path', 'a.mjs', '--format', 'csv').stdout, /^o\.\['\uFFFD'\],/m);
+}));

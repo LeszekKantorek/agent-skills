@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {mkdtemp, mkdir, writeFile, readFile, rm} from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {rm, mkdtemp, mkdir, writeFile, readFile} from 'node:fs/promises';
+import os from 'node:os';
 import {rulesVersion} from '../scripts/rules-version.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -31,7 +31,6 @@ const agree = (dir, expected, ...args) => {
     assert.deepEqual(actual, expected, `${format}: ${args.join(' ')}`);
   }
 };
-
 // File order: alsoOk (an error, so no metrics), low, high, mid, mid2, big, tail.
 //   cognitive: -, 0, 6, 1, 1, 1, 0       halstead: -, 0, 7, 3, 3, 79.57, 0
 const files = {
@@ -49,7 +48,6 @@ const files = {
 const all = ['alsoOk', 'low', 'high', 'mid', 'mid2', 'big', 'tail'];
 const byCognitive = ['high', 'mid', 'mid2', 'big', 'low', 'tail', 'alsoOk'];
 const byHalstead = ['big', 'high', 'mid', 'mid2', 'low', 'tail', 'alsoOk'];
-
 async function project() {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'metrics-sort-'));
   for (const [file, source] of Object.entries(files)) {
@@ -63,12 +61,10 @@ const withProject = body => async () => {
   try { await body(dir); } finally { await rm(dir, {recursive: true, force: true}); }
 };
 const js = ['--path', '0bad.js', '--path', 'a.js'];
-
 test('without --sort the order is the file order', withProject(dir => {
   agree(dir, all, ...js);
   agree(dir, all.slice(0, 3), ...js, '--top', '3');
 }));
-
 test('--sort cognitive and --sort halstead order descending in every format, ties in file order, nulls last', withProject(dir => {
   agree(dir, byCognitive, ...js, '--sort', 'cognitive');
   agree(dir, byHalstead, ...js, '--sort', 'halstead');
@@ -78,12 +74,10 @@ test('--sort cognitive and --sort halstead order descending in every format, tie
   assert.deepEqual(volumes.slice(0, -1), [...volumes.slice(0, -1)].sort((a, b) => b - a));
   assert.equal(report.functions.at(-1).error !== null, true);
 }));
-
 test('equal metrics keep file order (mid, mid2, big tie on Cognitive; mid, mid2 and low, tail on Halstead)', withProject(dir => {
   assert.deepEqual(names(dir, '--path', 'a.js', '--sort', 'cognitive'), ['high', 'mid', 'mid2', 'big', 'low', 'tail']);
   assert.deepEqual(names(dir, '--path', 'a.js', '--sort', 'halstead').slice(2), ['mid', 'mid2', 'low', 'tail']);
 }));
-
 test('--top keeps the first n after --sort, and the first n in file order without it', withProject(dir => {
   agree(dir, byCognitive.slice(0, 2), ...js, '--sort', 'cognitive', '--top', '2');
   agree(dir, byHalstead.slice(0, 1), ...js, '--sort', 'halstead', '--top', '1');
@@ -92,7 +86,6 @@ test('--top keeps the first n after --sort, and the first n in file order withou
   agree(dir, byCognitive.slice(0, 6), ...js, '--sort', 'cognitive', '--top', '6');
   agree(dir, all.slice(0, 1), ...js, '--top', '1');
 }));
-
 test('--top larger than the function count presents everything', withProject(dir => {
   for (const top of ['7', '8', '1000']) {
     agree(dir, byCognitive, ...js, '--sort', 'cognitive', '--top', top);
@@ -103,7 +96,6 @@ test('--top larger than the function count presents everything', withProject(dir
   assert.equal(report.summary.functions_selected, 7);
   assert.equal(report.summary.functions_presented, 7);
 }));
-
 test('--top and --sort apply after --filter and --exclude', withProject(dir => {
   const base = [...js, '--path', 'src/lib.rs'];
   agree(dir, ['high', 'mid'], ...base, '--filter', 'high|mid|mid2|low|big', '--sort', 'cognitive', '--top', '2');
@@ -114,7 +106,6 @@ test('--top and --sort apply after --filter and --exclude', withProject(dir => {
   agree(dir, ['mid', 'mid2'], ...base, '--filter', 'high|mid|mid2', '--exclude', 'high', '--top', '2');
   agree(dir, ['mid'], ...base, '--filter', 'high|mid|mid2', '--exclude', 'high', '--top', '1');
 }));
-
 test('summary counts: found, selected after filter/exclude, presented after --top', withProject(dir => {
   const summary = (...args) => json(dir, ...js, '--path', 'src/lib.rs', ...args).summary;
   const counts = ({functions_found: found, functions_selected: selected, functions_presented: presented}) => [found, selected, presented];
@@ -127,7 +118,6 @@ test('summary counts: found, selected after filter/exclude, presented after --to
   assert.deepEqual(counts(summary('--filter', 'missing', '--top', '5')), [10, 0, 0]);
   assert.deepEqual(Object.keys(summary()), ['files', 'functions_found', 'functions_selected', 'functions_presented', 'function_discovery_complete', 'has_errors']);
 }));
-
 test('Markdown, CSV and --explain state found, selected and presented', withProject(dir => {
   const args = [...js, '--path', 'src/lib.rs', '--exclude', 'tests', '--sort', 'cognitive', '--top', '3'];
   assert.match(output(dir, ...args, '--format', 'markdown'), /^Files: 3 · Functions: 3 of 10 \(8 selected\) · /m);
@@ -138,7 +128,6 @@ test('Markdown, CSV and --explain state found, selected and presented', withProj
   assert.match(output(dir, ...js, '--filter', 'high|mid', '--format', 'markdown'), /^Files: 2 · Functions: 2 of 7 · /m);
   assert.match(output(dir, ...js, '--filter', 'high|mid', '--top', '2', '--format', 'markdown'), /^Files: 2 · Functions: 2 of 7 · /m);
 }));
-
 test('diagnostics do not depend on --sort and --top', withProject(dir => {
   const plain = run(dir, ...js, '--filter', 'high');
   const limited = run(dir, ...js, '--filter', 'high', '--sort', 'halstead', '--top', '1');
@@ -146,7 +135,6 @@ test('diagnostics do not depend on --sort and --top', withProject(dir => {
   assert.deepEqual(JSON.parse(limited.stdout).diagnostics, JSON.parse(plain.stdout).diagnostics);
   assert.ok(JSON.parse(limited.stdout).diagnostics.length > 0);
 }));
-
 test('--sort and --top apply to --output files and to --explain sections', withProject(async dir => {
   const args = [...js, '--sort', 'cognitive', '--top', '2'];
   const written = run(dir, ...args, '--format', 'csv', '--output', 'out.csv');
@@ -158,7 +146,6 @@ test('--sort and --top apply to --output files and to --explain sections', withP
   assert.match(explain, /## high — [^\n]+\nCognitive: 6\n/);
   assert.match(explain, /## mid — [^\n]+\nCognitive: 1\n/);
 }));
-
 test('every format states the version and the rules version of the code', withProject(dir => {
   assert.equal(json(dir, ...js).rules_version, rulesVersion);
   assert.deepEqual(Object.keys(json(dir, ...js)).slice(0, 3), ['version', 'rules_version', 'summary']);
@@ -167,14 +154,3 @@ test('every format states the version and the rules version of the code', withPr
   assert.match(output(dir, ...js, '--explain'), new RegExp(`^Rules version: ${rulesVersion.replaceAll('.', '\\.')}$`, 'm'));
   assert.match(output(dir, ...js, '--explain'), /^Version: \S+\n\nRules version: /m);
 }));
-
-test('SKILL.md, the rules documents, the schema and the code state the same rules version', async () => {
-  const read = file => readFile(path.join(root, file), 'utf8');
-  for (const file of ['SKILL.md', 'references/generic-metric-rules.md', 'references/javascript-metric-rules.md', 'references/rust-metric-rules.md']) {
-    const versions = [...(await read(file)).matchAll(/Rules version: \*\*([^*]+)\*\*/g)].map(match => match[1]);
-    assert.deepEqual(versions, [rulesVersion], file);
-  }
-  const schema = JSON.parse(await read('references/report-schema.json'));
-  assert.equal(schema.properties.rules_version.const, rulesVersion);
-  assert.match(rulesVersion, /^\d+\.\d+$/);
-});

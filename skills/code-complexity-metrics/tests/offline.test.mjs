@@ -1,10 +1,11 @@
-import {test} from 'node:test';
+import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,cp,writeFile,readFile,rm} from 'node:fs/promises';
-import {spawnSync} from 'node:child_process';
+import {mkdtemp, cp, writeFile, rm} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
+import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
+
 const skill=fileURLToPath(new URL('../',import.meta.url));
 test('clean copy runs twice with network calls blocked and no installation',async()=>{
  const dir=await mkdtemp(path.join(os.tmpdir(),'metrics-offline-'));

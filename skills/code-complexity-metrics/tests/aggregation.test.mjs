@@ -2,9 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {aggregate} from '../scripts/aggregation.mjs';
 import {makeReport, markdown} from '../scripts/public-report.mjs';
-import {createAnalyzeNode as node, outerId} from '../scripts/analyzers/contracts.mjs';
+import {outerId, createAnalyzeNode as node} from '../scripts/analyzers/contracts.mjs';
 import {parse} from '../scripts/parser.mjs';
 import {analyzerFor} from '../scripts/analyzers/registry.mjs';
+
 const score=(cognitive=0)=>({cognitive});
 function n(row, points=score(), children=[]) {const v=node({type:'anything',isNamed:true,startPosition:{row,column:0},endPosition:{row,column:1},startIndex:row*2,endIndex:row*2+1,children});v.score=points;return v;}
 const diagnostic=(fileId,owner,affectedMetrics=[],affectsFunctionDiscovery=false)=>({code:'X',category:'unsupported',message:'x',fileId,range:fileId===null?null:{startIndex:0,endIndex:1,startPosition:{row:0,column:0},endPosition:{row:0,column:1}},owner,affectedMetrics,affectsFunctionDiscovery});
@@ -53,24 +54,17 @@ test('module and function DSL diagnostics do not poison independent function',as
   if(source.startsWith('unknown')) assert.equal(r.functionDiscoveryComplete,false);else {const bad=r.functions.find(x=>x.name==='dsl::bad');assert.deepEqual(bad.metrics,score());assert.deepEqual(bad.knownScore,score(1));}
  }
 });
-
-
-
-
-
 test('unlocated owner errors select deterministically without masking rows',()=>{
  const f=manual(), owner=f.analysis.functions[0].id;
  f.diagnostics=[{...diagnostic(f.fileId,owner),category:'internal',range:null,code:'Z'}, {...diagnostic(f.fileId,owner),category:'input',range:null,code:'A'}];
  const r=aggregate([f]);assert.equal(r.functions[0].error.code,'A');assert.deepEqual(r.functions[0].metrics,score(5));
 });
-
 test('half-open multiline and empty diagnostic ranges mask their physical rows',()=>{
  const f=manual(), owner=f.analysis.functions[0].id;
  const d={...diagnostic(f.fileId,owner),range:{startIndex:0,endIndex:4,startPosition:{row:0,column:0},endPosition:{row:2,column:0}}};
  f.analysis.diagnostics=[d];let r=aggregate([f]);assert.deepEqual(r.functions[0].metrics,score(4));assert.equal(r.functions[0].errorRows.has(3),false);
  d.range={startIndex:4,endIndex:4,startPosition:{row:2,column:0},endPosition:{row:2,column:0}};r=aggregate([f]);assert.deepEqual(r.functions[0].metrics,score(1));assert.equal(r.functions[0].errorRows.has(3),true);
 });
-
 test('multiple errors retain source order and unsafe annotations leave code intact',()=>{
  const f=manual(), owner=f.analysis.functions[0].id;
  const d=(row,code)=>({...diagnostic(f.fileId,owner),code,range:{startIndex:row*2,endIndex:row*2+1,startPosition:{row,column:0},endPosition:{row,column:1}}});
