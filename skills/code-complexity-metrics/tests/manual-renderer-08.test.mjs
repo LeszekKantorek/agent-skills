@@ -45,7 +45,7 @@ test('E08 manual AggregateResult keeps complete and partial owners across render
 
   result.functions[1].error = result.diagnostics[0];
 
-  const {report, selected} = makeReport(result);
+  const {report, presented} = makeReport(result);
   const json = JSON.parse(JSON.stringify(report));
   assert.equal(json.summary.functions_found, 2);
   assert.equal(json.summary.function_discovery_complete, false);
@@ -56,7 +56,7 @@ test('E08 manual AggregateResult keeps complete and partial owners across render
   assert.deepEqual(json.diagnostics.map(d => [`${d.code}: ${d.message}`, d.name, d.location]), [['GLOBAL: discovery', null, 'manual.js'], ['PARTIAL: partial', 'bad', 'manual.js:2:1']]);
   assert.deepEqual(json.diagnostics.map(d => d.end_line), [null, 2]);
 
-  const table = markdown(report, selected, result);
+  const table = markdown(report, presented, result);
   assert.match(table, /\| ok \|.*\| 1 \|/);
   assert.match(table, /\| bad \| manual\.js:2:1 \| — \| — \| PARTIAL: partial \|/);
   assert.match(table, /Function discovery: incomplete · Analysis errors: yes/);
@@ -69,7 +69,7 @@ test('E08 manual AggregateResult keeps complete and partial owners across render
   assert.match(diagnosticOutput, /PARTIAL/);
   assert.deepEqual(diagnosticOutput.split('\n'), ['manual.js: GLOBAL: discovery', 'manual.js:2:1: PARTIAL: partial (bad)']);
 
-  const explain = markdown(report, selected, result, true);
+  const explain = markdown(report, presented, result, true);
   assert.match(explain, /function ok\(\)\{\} +\| +\+1 +\|/);
   assert.match(explain, /function bad\(\)\{\} +\| +\+2 +\|/);
   assert.match(explain, /GLOBAL/);
@@ -84,14 +84,14 @@ test('E08 manual AggregateResult keeps complete and partial owners across render
     const filteredCsv = csv(filtered.report);
     const csvNames = filteredCsv.split('\n').slice(5).filter(Boolean).map(line => line.split(',')[0]);
     assert.deepEqual(csvNames, expectedNames);
-    const filteredTable = markdown(filtered.report, filtered.selected, result);
+    const filteredTable = markdown(filtered.report, filtered.presented, result);
     assert.equal(filteredTable.split('\n')[2],
       `Files: 1 · Functions: ${expectedNames.length} of 2 · Function discovery: incomplete · Analysis errors: yes`);
     assert.doesNotMatch(filteredTable, /## Diagnostics|GLOBAL/);
     for (const name of ['ok', 'bad']) {
       assert.equal(filteredTable.includes(`| ${name} |`), expectedNames.includes(name));
     }
-    const filteredExplain = markdown(filtered.report, filtered.selected, result, true);
+    const filteredExplain = markdown(filtered.report, filtered.presented, result, true);
     assert.match(filteredExplain, /PARTIAL/);
     if (filter === 'bad') {
       assert.match(filteredCsv, /^bad,.*:2:1,2,,,PARTIAL: partial$/m);

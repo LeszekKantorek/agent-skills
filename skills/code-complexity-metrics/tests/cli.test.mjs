@@ -6,6 +6,8 @@ import {spawnSync} from 'node:child_process';
 import path from 'node:path';
 import os from 'node:os';
 import {fileURLToPath} from 'node:url';
+import {rulesVersion} from '../scripts/rules-version.mjs';
+const {version} = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
 const script=fileURLToPath(new URL('../scripts/measure.mjs',import.meta.url));
 const run=(cwd,...args)=>spawnSync(process.execPath,[script,...args],{cwd,encoding:'utf8'});
 test('CLI preserves broken files and filters outer after analysis',async()=>{
@@ -125,7 +127,7 @@ test('empty input and malformed arguments use expected exit codes',()=>{
  const empty=run(os.tmpdir());assert.equal(empty.status,0);assert.deepEqual(JSON.parse(empty.stdout).summary,{files:0,functions_found:0,functions_selected:0,functions_presented:0,function_discovery_complete:true,has_errors:false});
  const csv=run(os.tmpdir(),'--format','csv');
  assert.equal(csv.status,0,csv.stderr);
- assert.deepEqual(csv.stdout.split('\n').slice(1),['# Files: 0 · Functions: 0 · Function discovery: complete · Analysis errors: no','# Version: 20261122.0.0','# Rules version: 3.6','Name,Location,End Line,Cognitive,Halstead Volume,Error','']);
+ assert.deepEqual(csv.stdout.split('\n').slice(1),['# Files: 0 · Functions: 0 · Function discovery: complete · Analysis errors: no',`# Version: ${version}`,`# Rules version: ${rulesVersion}`,'Name,Location,End Line,Cognitive,Halstead Volume,Error','']);
  const md=run(os.tmpdir(),'--format','markdown');
  assert.equal(md.status,0,md.stderr);
  assert.match(md.stdout,/^Files: 0 · Functions: 0 · Function discovery: complete · Analysis errors: no$/m);

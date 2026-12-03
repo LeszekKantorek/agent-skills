@@ -102,10 +102,16 @@ const logicalAssignments = new Set(['||=', '&&=', '??=']);
 const plainKey = /^(?:[\p{L}_$][\p{L}\p{N}_$]*|\d+)$/u;
 const singleEscapes = {b: '\b', f: '\f', n: '\n', r: '\r', t: '\t', v: '\v', 0: '\0'};
 
+// The text of a code point written in an escape. A value above U+10FFFF is not a
+// character, so the escape stays as written and the name remains defined. A lone
+// surrogate is kept: JSON shows it as �, but CSV and Markdown are UTF-8 and
+// show it as U+FFFD.
+const codePointText = (code, written) => code <= 0x10FFFF ? String.fromCodePoint(code) : written;
+
 // The character value of one string literal escape sequence.
 function unescape(sequence) {
   const body = sequence.slice(1);
-  if (/^[xu]/.test(body)) return String.fromCodePoint(parseInt(body.slice(1).replace(/[{}]/g, ''), 16));
+  if (/^[xu]/.test(body)) return codePointText(parseInt(body.slice(1).replace(/[{}]/g, ''), 16), sequence);
   if (/^(?:\r\n|[\r\n\u2028\u2029])$/.test(body)) return '';
   // Legacy octal escapes such as \101; \8 and \9 are the digits themselves.
   if (/^[0-7]{1,3}$/.test(body)) return String.fromCharCode(parseInt(body, 8));
@@ -114,7 +120,7 @@ function unescape(sequence) {
 
 // Identifier names may contain \uXXXX or \u{\u2026} escapes; equal names compare equal.
 const decodeIdentifier = name => name.replace(/\\u(?:\{([0-9a-fA-F]+)\}|([0-9a-fA-F]{4}))/g,
-  (_, braced, plain) => String.fromCodePoint(parseInt(braced ?? plain, 16)));
+  (written, braced, plain) => codePointText(parseInt(braced ?? plain, 16), written));
 
 function nameReader(source) {
   const text = node => source.slice(node.startIndex, node.endIndex);

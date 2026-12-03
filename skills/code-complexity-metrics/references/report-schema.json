@@ -35,7 +35,7 @@
       "description": "Version of the application that produced the report."
     },
     "rules_version": {
-      "const": "3.6",
+      "const": "3.7",
       "description": "Version of the scoring rules the metrics follow (SKILL.md and scripts/rules/)."
     },
     "summary": {

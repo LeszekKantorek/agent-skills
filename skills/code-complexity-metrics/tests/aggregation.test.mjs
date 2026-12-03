@@ -76,6 +76,6 @@ test('multiple errors retain source order and unsafe annotations leave code inta
  const d=(row,code)=>({...diagnostic(f.fileId,owner),code,range:{startIndex:row*2,endIndex:row*2+1,startPosition:{row,column:0},endPosition:{row,column:1}}});
  f.analysis.diagnostics=[d(2,'B'),d(0,'A')];f.analysis.presentation.lineAnnotations[2].endIndex=null;
  const a=aggregate([f]), record=a.functions[0];assert.equal(record.error.code,'A');assert.equal(a.diagnostics.length,2);
- const {report,selected}=makeReport(a);const text=markdown(report,selected,a,true);assert.match(text,/Line 3: Cognitive: — .*\/\/ error: B: x/);
+ const {report,presented}=makeReport(a);const text=markdown(report,presented,a,true);assert.match(text,/Line 3: Cognitive: — .*\/\/ error: B: x/);
  assert.match(text,/x +(?:\| +— +){4}\| +— \/\/ error: A: x/);
 });

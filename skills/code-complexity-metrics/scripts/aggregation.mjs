@@ -1,3 +1,5 @@
+import { compare } from './compare.mjs';
+
 const scoreKeys = ['cognitive'];
 const diagnosticMetrics = new Set([...scoreKeys, 'halstead']);
 const zero = () => ({cognitive: 0});
@@ -195,12 +197,9 @@ function physicalRows(r) {
   return {first, last};
 }
 
-function compareText(a, b) {
-  return a < b ? -1 : a > b ? 1 : 0;
-}
-
-function compareDiagnostics(a, b) {
-  return compareText(a.code, b.code) || compareText(a.message, b.message);
+// Order of the diagnostics of one function that have no location: by what they say.
+function compareErrors(a, b) {
+  return compare(a.code, b.code) || compare(a.message, b.message);
 }
 
 export function aggregate(fileResults, globalDiagnostics = []) {
@@ -232,8 +231,8 @@ function aggregateFile(file, result) {
   mergeAnalysisDiagnostics(file, source, rows, starts, diagnostics);
   if (error) diagnostics.push(invalidContractDiagnostic(file.fileId, String(error)));
   for (const record of records) record.fileId = file.fileId;
-  const {located, masks} = indexDiagnosticRows(diagnostics);
-  for (const record of records) projectRecord(record, diagnostics, located, masks);
+  const index = indexDiagnostics(diagnostics);
+  for (const record of records) projectRecord(record, index);
 
   const functionDiscoveryComplete = analyzed && !diagnostics.some(d => d.affectsFunctionDiscovery);
   result.files.push({fileId: file.fileId, analyzed, functionDiscoveryComplete});
@@ -278,25 +277,56 @@ function mergeAnalysisDiagnostics(file, source, rows, starts, diagnostics) {
   }
 }
 
-function indexDiagnosticRows(diagnostics) {
+// The diagnostics of a file, indexed so that a function looks at the ones near
+// it and owned by it only, not at all of them.
+function indexDiagnostics(diagnostics) {
   const masks = new Map();
   const located = diagnostics.filter(d => d.range).sort((a, b) =>
-    a.range.startIndex - b.range.startIndex || compareDiagnostics(a, b));
-  for (const diagnostic of located) {
+    a.range.startIndex - b.range.startIndex || compareErrors(a, b));
+  const position = new Map(), ownedLocated = new Map(), ownedRows = new Map(), unlocated = new Map();
+  const append = (map, key, value) => map.has(key) ? map.get(key).push(value) : map.set(key, [value]);
+  located.forEach((diagnostic, index) => {
+    position.set(diagnostic, index);
     const {first, last} = physicalRows(diagnostic.range);
     for (let row = first; row <= last; row++) {
-      if (!masks.has(row)) masks.set(row, []);
-      masks.get(row).push(diagnostic);
+      append(masks, row, diagnostic);
+      if (diagnostic.owner !== null) {
+        if (!ownedRows.has(diagnostic.owner)) ownedRows.set(diagnostic.owner, new Set());
+        ownedRows.get(diagnostic.owner).add(row);
+      }
     }
-  }
-  return {located, masks};
+    if (diagnostic.owner !== null) append(ownedLocated, diagnostic.owner, diagnostic);
+  });
+  for (const diagnostic of diagnostics) if (!diagnostic.range && diagnostic.owner !== null) append(unlocated, diagnostic.owner, diagnostic);
+  for (const list of unlocated.values()) list.sort(compareErrors);
+  // The rows with a diagnostic in order, to find those inside a function.
+  const maskedRows = [...masks.keys()].sort((a, b) => a - b);
+  return {masks, position, ownedLocated, ownedRows, unlocated, maskedRows};
 }
 
-function projectRecord(record, diagnostics, located, masks) {
+// The index of the first value of the sorted rows that is at least `row`.
+function firstRowFrom(rows, row) {
+  let low = 0, high = rows.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (rows[middle] < row) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
+function projectRecord(record, index) {
+  const {masks, position, ownedLocated, ownedRows, unlocated, maskedRows} = index;
   const {first, last} = physicalRows(record.rootRange);
   const touched = new Set();
   record.errorRows = new Map();
-  for (const [row, rowDiagnostics] of masks) {
+  // Only a row with a diagnostic that has a score, lies inside the function or
+  // holds one of its own diagnostics can matter.
+  const rows = new Set(ownedRows.get(record.id));
+  for (const row of record.byRow.keys()) if (masks.has(row)) rows.add(row);
+  for (let at = firstRowFrom(maskedRows, first); at < maskedRows.length && maskedRows[at] <= last; at++) rows.add(maskedRows[at]);
+  for (const row of rows) {
+    const rowDiagnostics = masks.get(row);
     const hasScore = record.byRow.has(row);
     const overlaps = hasScore || (row >= first && row <= last);
     if (overlaps) for (const diagnostic of rowDiagnostics) touched.add(diagnostic);
@@ -305,9 +335,12 @@ function projectRecord(record, diagnostics, located, masks) {
     }
     if (hasScore) record.byRow.set(row, zero());
   }
-  const relevant = located.filter(d => d.owner === record.id || touched.has(d));
-  const unlocated = diagnostics.filter(d => !d.range && d.owner === record.id).sort(compareDiagnostics);
-  record.error = relevant[0] ?? unlocated[0] ?? null;
+  // The first of the function's own and the touched diagnostics in file order.
+  let firstLocated = ownedLocated.get(record.id)?.[0];
+  for (const diagnostic of touched) {
+    if (firstLocated === undefined || position.get(diagnostic) < position.get(firstLocated)) firstLocated = diagnostic;
+  }
+  record.error = firstLocated ?? unlocated.get(record.id)?.[0] ?? null;
   record.metrics = zero();
   for (const score of record.byRow.values()) add(record.metrics, score);
   record.halsteadOccurrences = record.halsteadOccurrences.filter(event => !masks.has(event.range.startPosition.row + 1));

@@ -60,16 +60,16 @@ const manualCases = [
 
 for (const {name, language, source, ops, operands, counts, volume, display, callFragment} of manualCases) {
   test('Halstead matches the manual ' + language + ' ' + name + ' tally', async () => {
-    const {report, selected, result} = await measure(source, language);
+    const {report, presented, result} = await measure(source, language);
     assert.deepEqual(report.diagnostics, []);
     assert.deepEqual(report.functions.map(fn => fn.name), [language === 'rust' ? `input::${name}` : name]);
     const [fn] = report.functions;
     assert.deepEqual(fn.halstead_counts, counts);
     assert.equal(fn.metrics.halstead_volume, volume);
-    const {halsteadOccurrences} = selected[0];
+    const {halsteadOccurrences} = presented[0];
     assert.deepEqual(keys(halsteadOccurrences.filter(e => e.category === 'operator')), ops);
     assert.deepEqual(keys(halsteadOccurrences.filter(e => e.category === 'operand')), operands);
-    const explain = markdown(report, selected, result, true);
+    const explain = markdown(report, presented, result, true);
     assert.ok(explain.includes('Halstead Volume: ' + display));
     assert.equal(explain.match(/Halstead Volume:/g).length, 1);
     const rows = explain.split(/\r?\n/u).map(explainRow).filter(Boolean);
@@ -96,10 +96,10 @@ test('Halstead is zero for empty, operator-only and operand-only vocabularies', 
 test('Rust and JavaScript share call, index and member operators without duplicating tokens', async () => {
   for (const [language, prefix] of [['rust', 'fn'], ['javascript', 'function']]) {
     const source = prefix + ' target(){a.items[3].work(load());}';
-    const {report, selected} = await measure(source, language);
+    const {report, presented} = await measure(source, language);
     assert.deepEqual(report.diagnostics, []);
-    assert.deepEqual(selected[0].halstead, {volume: 30, n1: 5, n2: 5, eta1: 3, eta2: 5});
-    const events = selected[0].halsteadOccurrences.filter(e => e.category === 'operator').sort(byLocation);
+    assert.deepEqual(presented[0].halstead, {volume: 30, n1: 5, n2: 5, eta1: 3, eta2: 5});
+    const events = presented[0].halsteadOccurrences.filter(e => e.category === 'operator').sort(byLocation);
     assert.deepEqual(events.map(({key, range}) => [key, source.slice(range.startIndex, range.endIndex)]), [
       ['member_access', '.'], ['index', '['], ['member_access', '.'], ['call', '('], ['call', '('],
     ]);
@@ -111,10 +111,10 @@ test('JavaScript counts outer parameters and nested headers but not the outer co
     + '  const obj = { [innerKey()](p = innerDefault()) {\n'
     + '    const inner = (q = closureDefault()) => { function local(r = localDefault()){ return emit(r); } return local; };\n'
     + '    return inner;\n  } };\n  return obj;\n} };';
-  const {report, selected} = await measure(source, 'javascript');
+  const {report, presented} = await measure(source, 'javascript');
   assert.deepEqual(report.diagnostics, []);
   assert.deepEqual(report.functions.map(fn => fn.name), ['widget.(anonymous@1:18)']);
-  const tally = keys(selected[0].halsteadOccurrences);
+  const tally = keys(presented[0].halsteadOccurrences);
   for (const name of ['outerDefault', 'innerKey', 'innerDefault', 'closureDefault', 'localDefault', 'emit', 'local', 'function', '=>']) {
     assert.ok(tally.includes(name), name);
   }
@@ -140,7 +140,7 @@ test('JavaScript Halstead counts a function in a default parameter like one in t
     + '  const f = (x) => { if (x) { return x ? g(1) : 2; } return 0; };\n'
     + '  return f(a);\n}\n'
     + 'function g(v) { return v; }\n';
-  const {report, selected, result} = await measure(source, 'javascript');
+  const {report, presented, result} = await measure(source, 'javascript');
   assert.deepEqual(report.diagnostics, []);
   const [withDefault, plain] = report.functions;
   assert.equal(withDefault.metrics.cognitive_complexity, 5);
@@ -149,11 +149,11 @@ test('JavaScript Halstead counts a function in a default parameter like one in t
   assert.equal(withDefault.metrics.halstead_volume, 20 * Math.log2(13));
   assert.deepEqual(plain.halstead_counts, {n1: 10, n2: 11, eta1: 7, eta2: 7});
   assert.equal(plain.metrics.halstead_volume, 21 * Math.log2(14));
-  const tallies = selected.slice(0, 2).map(record => keys(record.halsteadOccurrences));
+  const tallies = presented.slice(0, 2).map(record => keys(record.halsteadOccurrences));
   const arrow = ['x', '=>', 'if', 'x', 'return', 'x', 'conditional', 'g', 'call', '1', '2', 'return', '0'];
   assert.deepEqual(tallies[0], ['a', 'f', '=', ...arrow, 'return', 'f', 'call', 'a']);
   assert.deepEqual(tallies[1], ['a', 'const', 'f', '=', ...arrow, 'return', 'f', 'call', 'a']);
-  const explain = markdown(report, selected, result, true);
+  const explain = markdown(report, presented, result, true);
   const sections = explain.split(/^## /mu).slice(1);
   for (const [index, record] of report.functions.entries()) {
     const rows = sections[index].split(/\r?\n/u).map(explainRow).filter(Boolean);
@@ -167,17 +167,17 @@ test('JavaScript Halstead counts a function in a default parameter like one in t
 
 test('Rust Halstead counts outer parameters but not the outer name, keyword or return type', async () => {
   const source = 'pub fn run(&self, count: u8) -> u8 { count }\nfn bare() -> u8 { 1 }';
-  const {report, selected} = await measure(source, 'rust');
+  const {report, presented} = await measure(source, 'rust');
   assert.deepEqual(report.diagnostics, []);
-  assert.deepEqual(selected.map(record => keys(record.halsteadOccurrences)), [['self', 'count', 'u8', 'count'], ['1']]);
+  assert.deepEqual(presented.map(record => keys(record.halsteadOccurrences)), [['self', 'count', 'u8', 'count'], ['1']]);
 });
 
 test('JavaScript distinguishes words by kind and exact source spelling', async () => {
   const source = "function f(){ same; obj.same; 'same'; \"same\"; /same/; 1; 0x1; 1; 'same'; }";
-  const {report, selected} = await measure(source, 'javascript');
+  const {report, presented} = await measure(source, 'javascript');
   assert.deepEqual(report.diagnostics, []);
   assert.deepEqual(report.functions[0].halstead_counts, {n1: 1, n2: 10, eta1: 1, eta2: 7});
-  const operandKeys = selected[0].halsteadOccurrences.filter(e => e.category === 'operand').sort(byLocation)
+  const operandKeys = presented[0].halsteadOccurrences.filter(e => e.category === 'operand').sort(byLocation)
     .map(({kind, key}) => [kind, key]);
   assert.deepEqual(operandKeys, [
     ['identifier', 'same'], ['identifier', 'obj'], ['identifier', 'same'],
@@ -193,9 +193,9 @@ test('JavaScript classifies templates, destructuring and optional access by oper
     + '  const fixed = ' + backtick + 'c\\n' + backtick + ';\r\n'
     + '  const value = tag' + backtick + 'a\\n' + '$' + '{obj?.m?.()?.[name]}b\\x41' + backtick + ';\r\n'
     + '}';
-  const {report, selected, result} = await measure(source, 'javascript');
+  const {report, presented, result} = await measure(source, 'javascript');
   assert.deepEqual(report.diagnostics, []);
-  const occurrences = selected[0].halsteadOccurrences;
+  const occurrences = presented[0].halsteadOccurrences;
   const templates = occurrences.filter(e => e.kind?.startsWith('template')).sort(byLocation);
   assert.deepEqual(templates.map(({kind, key}) => [kind, key]), [
     ['template', backtick + 'c\\n' + backtick], ['template_chunk', 'a\\n'], ['template_chunk', 'b\\x41'],
@@ -204,7 +204,7 @@ test('JavaScript classifies templates, destructuring and optional access by oper
     'const', '=', 'rest', '=', 'const', '=', 'const', '=', 'call', 'template_literal', 'member_access',
     'optional_chain', 'optional_chain', 'call', 'optional_chain', 'index',
   ]);
-  const explain = markdown(report, selected, result, true);
+  const explain = markdown(report, presented, result, true);
   const row = explain.split(/\r?\n/u).map(explainRow).find(row => row?.fragment.includes('const value = tag'));
   assert.equal(row?.cognitive, 0);
   assert.deepEqual(row?.halstead, [10, 7, 5, 5]);
@@ -216,9 +216,9 @@ test('Rust keeps signed pattern literals exact and analyzes original macro argum
     + '  macro_rules! inert { () => { skip(3) } }\n'
     + '  wrapper!({"x": go(items[4].value), "y": nested!(ping())});\n'
     + '}';
-  const {report, selected} = await measure(source, 'rust');
+  const {report, presented} = await measure(source, 'rust');
   assert.deepEqual(report.diagnostics, []);
-  const occurrences = selected[0].halsteadOccurrences;
+  const occurrences = presented[0].halsteadOccurrences;
   assert.deepEqual(keys(occurrences.filter(e => e.kind === 'number')), ['-1', '-2', '1', '-8', '-3', '2', '1', '4']);
   const macroEvents = occurrences.filter(e => e.range.startPosition.row === 3);
   assert.deepEqual(keys(macroEvents), ['"x"', 'go', 'call', 'items', 'index', '4', 'member_access', 'value', '"y"', 'ping', 'call']);
@@ -229,12 +229,12 @@ test('Rust keeps signed pattern literals exact and analyzes original macro argum
 test('diagnostic rows mask the occurrence anchor across functions and preserve other rows', async () => {
   const source = 'fn f(){\n  let a = r#"left\nright"#; unknown!(x; => y);\n  keep\n'
     + '    (first(), second()); unknown!(x; => y); } fn same_row(){ a(); }\nfn g(){ good(); }';
-  const {file, report, selected, result} = await measure(source, 'rust');
+  const {file, report, presented, result} = await measure(source, 'rust');
   assert.equal(report.summary.has_errors, true);
   assert.equal(report.summary.function_discovery_complete, true);
   assert.equal(report.diagnostics.length, 2);
   assert.ok(file.analysis.halsteadOccurrences.some(e => e.key === 'call' && e.range.startPosition.row === 4));
-  assert.deepEqual(selected.map(record => keys(record.halsteadOccurrences)), [
+  assert.deepEqual(presented.map(record => keys(record.halsteadOccurrences)), [
     ['let', 'a', '=', 'r#"left\nright"#', 'keep'], [], ['good', 'call'],
   ]);
   const [f, sibling, g] = report.functions;
@@ -246,7 +246,7 @@ test('diagnostic rows mask the occurrence anchor across functions and preserve o
   assert.ok(sibling.error);
   assert.equal(g.metrics.halstead_volume, 2);
   assert.equal(g.error, null);
-  const explain = markdown(report, selected, result, true);
+  const explain = markdown(report, presented, result, true);
   assert.ok(explain.includes('Line 2: Cognitive: 0 | Halstead N1: +2 | Halstead N2: +2 | Halstead Eta1: +2 | Halstead Eta2: +2'));
   const errors = explain.split(/\r?\n/u).map(explainRow).filter(row => row?.error);
   assert.ok(errors.length);

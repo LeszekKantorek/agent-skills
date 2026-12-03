@@ -1,5 +1,7 @@
 import {explainRow} from './explain-rows.mjs';
-import test from 'node:test';import assert from 'node:assert/strict';import {mkdtemp,writeFile,rm} from 'node:fs/promises';import {spawnSync} from 'node:child_process';import path from 'node:path';import os from 'node:os';import {fileURLToPath} from 'node:url';
+import {rulesVersion} from '../scripts/rules-version.mjs';
+import test from 'node:test';import assert from 'node:assert/strict';import {mkdtemp,writeFile,rm,readFile} from 'node:fs/promises';import {spawnSync} from 'node:child_process';import path from 'node:path';import os from 'node:os';import {fileURLToPath} from 'node:url';
+const {version}=JSON.parse(await readFile(new URL('../package.json',import.meta.url),'utf8'));
 const cli=fileURLToPath(new URL('../scripts/measure.mjs',import.meta.url));const run=(cwd,...args)=>spawnSync(process.execPath,[cli,...args],{cwd,encoding:'utf8'});
 
 test('empty explain prints only the report header and metadata', () => {
@@ -10,9 +12,9 @@ test('empty explain prints only the report header and metadata', () => {
     '',
     'Files: 0 · Functions: 0 · Function discovery: complete · Analysis errors: no',
     '',
-    'Version: 20261122.0.0',
+    `Version: ${version}`,
     '',
-    'Rules version: 3.6',
+    `Rules version: ${rulesVersion}`,
     '',
     '',
   ].join('\n'));

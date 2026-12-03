@@ -1,10 +1,9 @@
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
 import { rulesVersion } from './rules-version.mjs';
+import { compare } from './compare.mjs';
 
 const applicationVersion = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
-
-const compare = (a, b) => a === b ? 0 : a === null ? -1 : b === null ? 1 : a < b ? -1 : 1;
 
 // The report holds raw values. Each renderer encodes only what its own format
 // needs: JSON.stringify escapes JSON, csvCell quotes CSV and cell() escapes
@@ -45,8 +44,9 @@ function displayPath(fileId) {
 // A public diagnostic, and the error of a function record, is {code, message}. Text
 // for people (Markdown, CSV, standard error) joins them as `code: message`.
 const errorText = diagnostic => [diagnostic.code, diagnostic.message].filter(Boolean).join(': ');
-const globalDiagnosticText = diagnostic => escapeControls(errorText(diagnostic));
-function compareDiagnostics(a, b) {
+export const globalDiagnosticText = diagnostic => escapeControls(errorText(diagnostic));
+// Order of the diagnostics of a report: by location, then by what they say.
+function compareReportDiagnostics(a, b) {
   return compare(a.path, b.path) || a.row - b.row || a.column - b.column
     || (a.end_line === null ? b.end_line === null ? 0 : 1 : b.end_line === null ? -1 : a.end_line - b.end_line)
     || compare(a.code, b.code) || compare(a.message, b.message) || compare(a.name, b.name);
@@ -98,7 +98,7 @@ function nameSegments(name) {
 }
 
 // Split a filter at `|` outside `[...]` groups; `\|` copied from Markdown is literal.
-export function filterAlternatives(filter) {
+function filterAlternatives(filter) {
   const alternatives = [];
   let current = '';
   for (let i = 0; i < filter.length; i++) {
@@ -114,9 +114,10 @@ export function filterAlternatives(filter) {
 
 // Patterns copied from a Markdown table or heading lose its escapes and entities:
 // `\(anonymous@9:3\)` is `(anonymous@9:3)` and `&lt;T as U&gt;` is `<T as U>`.
+// A numeric entity above U+10FFFF is no character and stays as written.
 const markdownText = pattern => pattern
   .replace(/\\([\\`*_[\]()|!~#])/g, '$1')
-  .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
+  .replace(/&#(\d+);/g, (entity, code) => Number(code) <= 0x10FFFF ? String.fromCodePoint(Number(code)) : entity)
   .replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&');
 
 // A pattern segment equals a name segment, or names the property of a JavaScript accessor.
@@ -208,14 +209,13 @@ export function makeReport(aggregate, filter, exclude, {sort, top} = {}) {
     const column = range.startPosition.column + 1;
     return [record.id, { path, row, column, name: record.name, location: `${path}:${row}:${column}`, end_line: endLineOf(range) }];
   }));
-  const functionLocationsById = new Map([...locations].map(([id, { name, location, end_line }]) => [id, { name, location, end_line }]));
   // Filter and exclude each look at every function name, so that neither
   // depends on the other when they read a pattern as written or as Markdown.
   const names = ordered.map(record => record.name);
   const matches = filter === undefined ? null : matchingNames(filter, names);
   const excluded = exclude === undefined ? null : matchingNames(exclude, names);
   const matching = ordered.filter(record => (!matches || matches.has(record.name)) && !excluded?.has(record.name));
-  const selected = sortedBy(matching, sort).slice(0, top);
+  const presented = sortedBy(matching, sort).slice(0, top);
   // A diagnostic names its owning function, if any, but is located at the error
   // itself. Without a range it falls back to the function, or to the whole file,
   // which is located by its path alone and has no end_line.
@@ -232,15 +232,16 @@ export function makeReport(aggregate, filter, exclude, {sort, top} = {}) {
     }
     if (outer) return { ...outer, code, message };
     return { path, row: 0, column: 0, end_line: null, location: path, name, code, message };
-  }).sort(compareDiagnostics);
+  }).sort(compareReportDiagnostics);
   const publicDiagnostics = diagnostics.filter(d => d.location !== null)
     .map(({ code, message, name, location, end_line }) => ({ code, message, name, location, end_line }));
-  const functions = selected.map(record => {
+  const functions = presented.map(record => {
     const {volume, ...counts} = record.halstead;
     // The metrics of a function with an error are unknown, not zero.
     const failed = Boolean(record.error);
+    const {name, location, end_line} = locations.get(record.id);
     return {
-      ...functionLocationsById.get(record.id),
+      name, location, end_line,
       metrics: {cognitive_complexity: failed ? null : record.metrics.cognitive, halstead_volume: failed ? null : volume},
       halstead_counts: failed ? null : counts,
       error: failed ? {code: record.error.code, message: record.error.message} : null,
@@ -254,7 +255,7 @@ export function makeReport(aggregate, filter, exclude, {sort, top} = {}) {
         files: aggregate.files.length,
         functions_found: ordered.length,
         functions_selected: matching.length,
-        functions_presented: selected.length,
+        functions_presented: presented.length,
         function_discovery_complete: aggregate.functionDiscoveryComplete,
         has_errors: aggregate.hasErrors,
       },
@@ -266,8 +267,7 @@ export function makeReport(aggregate, filter, exclude, {sort, top} = {}) {
       functions,
       diagnostics: publicDiagnostics,
     },
-    selected,
-    functionLocationsById,
+    presented,
   };
 }
 // An unknown metric is an em dash in Markdown and an empty field in CSV.
@@ -390,10 +390,11 @@ function renderExplainTable(entries, columns) {
   return header + '\n' + body;
 }
 
-function renderExplain(record, aggregate) {
-  const source = aggregate.sources.get(record.fileId).source;
-  const presentation = aggregate.presentation.get(record.fileId);
-  const halsteadRows = halsteadDeltasByRow(record.halsteadOccurrences);
+// The lines of a file with their comments blanked, and the separator after each
+// line. A file is split once for all of its functions.
+function sourceLines(fileId, aggregate) {
+  const source = aggregate.sources.get(fileId).source;
+  const presentation = aggregate.presentation.get(fileId);
   const chars = source.split('');
   for (const comment of presentation.comments) {
     for (let index = comment.startIndex; index < comment.endIndex; index++) {
@@ -410,6 +411,14 @@ function renderExplain(record, aggregate) {
     separators.push(source.slice(end, next));
     start = next;
   }
+  return {lines, separators};
+}
+
+function renderExplain(record, aggregate, layouts) {
+  const presentation = aggregate.presentation.get(record.fileId);
+  const halsteadRows = halsteadDeltasByRow(record.halsteadOccurrences);
+  if (!layouts.has(record.fileId)) layouts.set(record.fileId, sourceLines(record.fileId, aggregate));
+  const {lines, separators} = layouts.get(record.fileId);
   const rows = new Set();
   for (let row = record.rootRange.startPosition.row + 1; row <= record.rootRange.endPosition.row + 1; row++) rows.add(row);
   for (const row of record.byRow.keys()) rows.add(row);
@@ -467,7 +476,7 @@ function renderExplain(record, aggregate) {
   return output;
 }
 
-export function markdown(report, selected, aggregate, explain = false) {
+export function markdown(report, presented, aggregate, explain = false) {
   let output = `# Code Complexity Metrics\n\n${summaryLines(report, cell).join('\n\n')}\n\n`;
   if (!explain) {
     const {columns, rows} = summaryTable(report, cell, functionNameCell);
@@ -477,15 +486,16 @@ export function markdown(report, selected, aggregate, explain = false) {
     return output + '\n';
   }
 
-  for (let index = 0; index < selected.length; index++) {
+  const layouts = new Map();
+  for (let index = 0; index < presented.length; index++) {
     const record = report.functions[index];
-    const sourceRecord = selected[index];
+    const sourceRecord = presented[index];
     const counts = record.halstead_counts;
     output += `## ${headerCell(record.name, functionNameCell)} — ${headerCell(record.location)}\n`;
     output += `Cognitive: ${label(record.metrics.cognitive_complexity)}\n`;
     output += `Halstead Volume: ${volumeLabel(record.metrics.halstead_volume)}`;
     output += counts === null ? '\n\n' : ` (N1 = ${counts.n1}, N2 = ${counts.n2}, Eta1 = ${counts.eta1}, Eta2 = ${counts.eta2})\n\n`;
-    output += renderExplain(sourceRecord, aggregate);
+    output += renderExplain(sourceRecord, aggregate, layouts);
   }
   if (report.diagnostics.length) {
     output += `## Diagnostics\n\n${report.diagnostics.map(diagnostic =>
@@ -493,5 +503,3 @@ export function markdown(report, selected, aggregate, explain = false) {
   }
   return output;
 }
-
-export { globalDiagnosticText };

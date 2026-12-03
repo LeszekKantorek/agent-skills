@@ -17,8 +17,8 @@ test('renderer preserves UTF-16 file order and breaks identical positions by int
  const halstead = {volume:0,n1:0,n2:0,eta1:0,eta2:0};
  const fn = (fileId,id) => ({fileId,id,name:'same',rootRange:range,metrics,halstead});
  const input = {functions:[fn('\ue000','z'),fn('😀','b'),fn('😀','a'),fn('a','lower'),fn('Z','upper')],files:[{fileId:'\ue000'},{fileId:'😀'},{fileId:'a'},{fileId:'Z'}],diagnostics:[],sources:new Map(),functionDiscoveryComplete:true,hasErrors:false};
- const {report,selected}=makeReport(input);
+ const {report,presented}=makeReport(input);
  assert.deepEqual(report.files.map(f=>f.path),['Z','a','😀','\ue000']);
  assert.deepEqual(report.functions.map(f=>f.location),['Z:1:3','a:1:3','😀:1:3','😀:1:3','\ue000:1:3']);
- assert.deepEqual(selected.map(f=>f.id),['upper','lower','a','b','z']);
+ assert.deepEqual(presented.map(f=>f.id),['upper','lower','a','b','z']);
 });

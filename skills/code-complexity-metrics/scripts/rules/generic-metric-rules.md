@@ -1,6 +1,6 @@
 # Generic metric rules
 
-Rules version: **3.6**.
+Rules version: **3.7**.
 
 The shared rules and the relevant language document form one scoring profile:
 
@@ -52,7 +52,7 @@ The analyzer returns the tree, reported functions, node ownership, and diagnosti
 
 Aggregation recursively sums local `score` values according to node ownership. JSON, CSV, Markdown, and `--explain` use these contributions and the original source locations.
 
-Source indices and columns count UTF-16 code units. Internal rows and columns are zero-based; range ends are exclusive. Reports use one-based rows and columns. A tab occupies one code unit, and a character outside the BMP occupies two. CRLF occupies two index units and ends one row.
+Source indices and columns count UTF-16 code units. Internal rows and columns are zero-based; range ends are exclusive. Reports use one-based rows and columns. A tab occupies one code unit, and a character outside the BMP occupies two. CRLF occupies two index units and ends one row. A leading byte order mark (U+FEFF) is removed from the source before parsing, so it takes no column and is not part of any fragment.
 
 The analyzer assigns a construct's contribution to the node identified by its scoring rule. Logical operator contributions belong to operator tokens. Assign each contribution to a single node.
 

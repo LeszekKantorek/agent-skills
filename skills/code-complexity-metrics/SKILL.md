@@ -9,7 +9,7 @@ description: Measure and explain control flow and implementation size for Rust a
 
 The [generic metric rules](scripts/rules/generic-metric-rules.md) define Cognitive Complexity and Halstead Volume. Read them with the [Rust mappings](scripts/rules/rust-metric-rules.md) or [JavaScript mappings](scripts/rules/javascript-metric-rules.md) when interpreting results.
 
-Rules version: **3.6**. Recognized Rust macro arguments contribute recursively. Unsupported syntax produces diagnostics.
+Rules version: **3.7**. Recognized Rust macro arguments contribute recursively. Unsupported syntax produces diagnostics.
 
 Reports record the application version and the rules version (JSON `version` and `rules_version`, and a `Version:` and a `Rules version:` header line in Markdown, CSV and `--explain`). The rules version changes with every change of the scoring rules or of the report format.
 Derive new combinations from shared rules. Request a new rule for a genuine classification gap or conflict.
@@ -32,6 +32,7 @@ Requirements:
 Options:
   --path "<file-or-glob>"  Rust .rs or JavaScript .js or .mjs files to report.
                            Repeat for multiple files or patterns. Quote globs.
+                           The value must not be empty.
   --format <format>        json (default), markdown, or csv.
   --filter "pattern|other" Select outers by qualified name. Names and patterns
                            split into segments at :: and . (not inside <...>,
@@ -168,7 +169,11 @@ Notes:
   null `end_line`.
   An error inside several functions is reported once for each of them.
   Paths are relative to the working directory when possible. Lines and columns
-  start at 1; columns use UTF-16 units.
+  start at 1; columns use UTF-16 units. A byte order mark at the start of a file is not
+  part of the text: it takes no column, and `--explain` does not show it.
+* A JavaScript name written with a `\u{...}` escape above U+10FFFF keeps the escape as
+  written. A lone surrogate such as `'\u{D800}'` stays in the name: JSON shows it as
+  `\ud800`, CSV and Markdown show U+FFFD.
 * Report input errors appear on standard error and set exit code 1. A usable input allows
   the CLI to publish a partial report. A failed write leaves the destination unchanged.
   The CLI protects input files, including input aliases.

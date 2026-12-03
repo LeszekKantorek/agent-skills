@@ -6,12 +6,13 @@ import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import os from 'node:os';
 import { schema, schemaAt, valid } from './schema-validator.mjs';
+import {rulesVersion} from '../scripts/rules-version.mjs';
 
 const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
 const lock = JSON.parse(await readFile(new URL('../package-lock.json', import.meta.url), 'utf8'));
 const complete = {
-  version: '20261122.0.0',
-  rules_version: '3.6',
+  version: pkg.version,
+  rules_version: rulesVersion,
   summary: {files: 1, functions_found: 1, functions_selected: 1, functions_presented: 1, function_discovery_complete: true,
     has_errors: false},
   files: [{path: 'x.js', analyzed: true, function_discovery_complete: true}],
@@ -77,7 +78,7 @@ test('CLI uses module package version in all formats independently of cwd', asyn
     await writeFile(path.join(dir, 'good.js'), 'function f(){if(x){work();}}');
     await writeFile(path.join(dir, 'partial.rs'), 'fn f(){unknown!(a; => b);}');
     const cli = fileURLToPath(new URL('../scripts/measure.mjs', import.meta.url));
-    assert.equal(pkg.version, '20261122.0.0'); assert.equal(lock.version, pkg.version); assert.equal(lock.packages[''].version, pkg.version);
+    assert.equal(pkg.version, schema.properties.version.const); assert.equal(lock.version, pkg.version); assert.equal(lock.packages[''].version, pkg.version);
     for (const args of [[], ['--path', 'good.js'], ['--path', 'partial.rs']]) {
       const result = spawnSync(process.execPath, [cli, ...args], { cwd: dir, encoding: 'utf8' });
       assert.ok(result.stdout, result.stderr); const report = JSON.parse(result.stdout); assert.ok(valid(schema, report), args.join(' ')); assert.equal(report.version, pkg.version);
@@ -85,9 +86,10 @@ test('CLI uses module package version in all formats independently of cwd', asyn
     for (const args of [['--path', 'good.js', '--format', 'markdown'], ['--path', 'good.js', '--format', 'csv'], ['--path', 'good.js', '--explain']]) {
       const result = spawnSync(process.execPath, [cli, ...args], { cwd: dir, encoding: 'utf8' });
       assert.equal(result.status, 0, result.stderr);
-      const versionLine = args.includes('csv') ? '# Version: 20261122.0.0' : 'Version: 20261122.0.0';
+      const prefix = args.includes('csv') ? '# ' : '';
+      const versionLine = `${prefix}Version: ${pkg.version}`;
       assert.deepEqual(result.stdout.split('\n').filter(line => /^(?:# )?Version: /.test(line)), [versionLine]);
-      assert.deepEqual(result.stdout.split('\n').filter(line => /^(?:# )?Rules version: /.test(line)), [versionLine.replace('Version: 20261122.0.0', 'Rules version: 3.6')]);
+      assert.deepEqual(result.stdout.split('\n').filter(line => /^(?:# )?Rules version: /.test(line)), [`${prefix}Rules version: ${rulesVersion}`]);
       assert.ok(!result.stdout.includes('9.8.7'));
     }
   } finally { await rm(dir, { recursive: true, force: true }); }
@@ -111,9 +113,9 @@ test('all formats read a changed version from an isolated package', async () => 
     for (const args of [['--format', 'markdown'], ['--explain']]) {
       const lines = run(args).split('\n');
       const metadata = compact;
-      assert.deepEqual(lines.slice(0, 8), ['# Code Complexity Metrics', '', metadata, '', 'Version: 7.11.13', '', 'Rules version: 3.6', '']);
+      assert.deepEqual(lines.slice(0, 8), ['# Code Complexity Metrics', '', metadata, '', 'Version: 7.11.13', '', `Rules version: ${rulesVersion}`, '']);
     }
     const lines = run(['--format', 'csv']).split('\n');
-    assert.deepEqual(lines.slice(0, 5), ['# Code Complexity Metrics', `# ${compact}`, '# Version: 7.11.13', '# Rules version: 3.6', 'Name,Location,End Line,Cognitive,Halstead Volume,Error']);
+    assert.deepEqual(lines.slice(0, 5), ['# Code Complexity Metrics', `# ${compact}`, '# Version: 7.11.13', `# Rules version: ${rulesVersion}`, 'Name,Location,End Line,Cognitive,Halstead Volume,Error']);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });

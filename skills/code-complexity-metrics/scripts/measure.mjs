@@ -18,7 +18,8 @@ repeated harmlessly); any other option given twice is an error.
 
 Options:
   --path <file-or-glob>  Files to report. Repeat for several; quote globs.
-                         With no --path the report is empty.
+                         With no --path the report is empty. A value must not
+                         be empty.
   --format <format>      json (default), markdown or csv.
   --filter <pattern>     Present only functions whose qualified name matches.
   --exclude <pattern>    Then remove functions whose qualified name matches.
@@ -80,7 +81,11 @@ function argumentsOf(args) {
     }
     if (i + 1 === args.length || args[i + 1].startsWith('--')) throw usageError(`${key} needs a value`);
     const value = args[++i];
-    if (key === '--path') { options.paths.push(value); continue; }
+    if (key === '--path') {
+      if (value === '') throw usageError('--path needs a non-empty value');
+      options.paths.push(value);
+      continue;
+    }
     const name = key.slice(2);
     // Every other option takes one value.
     if (given.has(key)) throw usageError(`${key} given more than once`);
@@ -203,6 +208,11 @@ async function writeSafely(target, files, content) {
   }
 }
 
+// The message of a file system error without the absolute path that Node adds,
+// because the location of the diagnostic already names the file.
+const messageWithoutPath = error => error.path === undefined ? error.message
+  : error.message.replace(`, ${error.syscall} '${error.path}'`, '');
+
 async function analyzeFile(file) {
   const fileId = path.resolve(file);
   const language = languageFor(file);
@@ -212,20 +222,28 @@ async function analyzeFile(file) {
       if (!info.isFile()) throw Error('Input is not a regular file');
       return { fileId, source: null, analysis: null, diagnostics: [diagnostic('unsupported-language', 'unsupported', 'Unsupported language', fileId)] };
     } catch (error) {
-      return { fileId, source: null, analysis: null, diagnostics: [diagnostic('read-error', 'input', error.message, fileId)] };
+      return { fileId, source: null, analysis: null, diagnostics: [diagnostic('read-error', 'input', messageWithoutPath(error), fileId)] };
     }
   }
   let source, parsed;
   try {
-    source = await readFile(file, 'utf8');
+    // A byte order mark is not part of the text: columns of the first line ignore it.
+    source = (await readFile(file, 'utf8')).replace(/^\uFEFF/, '');
     parsed = await parse(source, language);
     const analysis = analyzerFor(language).analyze(parsed.tree, source, fileId);
     return { fileId, source: { fileId, source }, analysis, diagnostics: [] };
   } catch (error) {
     return { fileId, source: source === undefined ? null : { fileId, source }, analysis: null,
-      diagnostics: [diagnostic(source === undefined ? 'read-error' : 'analysis-error', source === undefined ? 'input' : 'internal', error.message, fileId)] };
+      diagnostics: [diagnostic(source === undefined ? 'read-error' : 'analysis-error', source === undefined ? 'input' : 'internal', source === undefined ? messageWithoutPath(error) : error.message, fileId)] };
   } finally { parsed?.dispose(); }
 }
+
+// A reader that stops early (`| head`) closes the pipe: stop without a stack trace.
+process.stdout.on('error', error => {
+  if (error.code === 'EPIPE') process.exit(process.exitCode ?? 0);
+  process.stderr.write(`${escapeControls(error.message)}\n`);
+  process.exit(1);
+});
 
 async function main() {
   const options = argumentsOf(process.argv.slice(2));
@@ -241,7 +259,7 @@ async function main() {
   const usableInput = aggregateResult.files.some(file => file.analyzed ||
     aggregateResult.diagnostics.some(d => d.fileId === file.fileId && d.code === 'unsupported-language'));
   const canPublish = !hasInputFailure || usableInput;
-  const { report, selected } = makeReport(aggregateResult, options.filter, options.exclude, { sort: options.sort, top: options.top });
+  const { report, presented } = makeReport(aggregateResult, options.filter, options.exclude, { sort: options.sort, top: options.top });
   const globalErrors = aggregateResult.diagnostics.filter(d => d.fileId === null).map(globalDiagnosticText);
   const messages = [diagnosticText(report), ...globalErrors].filter(Boolean).join('\n');
   if (messages) process.stderr.write(messages + '\n');
@@ -249,11 +267,12 @@ async function main() {
     process.exitCode = 1;
     return;
   }
-  const output = options.explain || options.format === 'markdown' ? markdown(report, selected, aggregateResult, options.explain)
+  const output = options.explain || options.format === 'markdown' ? markdown(report, presented, aggregateResult, options.explain)
     : options.format === 'csv' ? csv(report) : json(report);
+  // The exit code is set first: a reader that closes the pipe early ends the process with it.
+  if (report.summary.has_errors) process.exitCode = 1;
   if (options.output !== undefined) await writeSafely(options.output, files, output);
   else process.stdout.write(output);
-  if (report.summary.has_errors) process.exitCode = 1;
 }
 main().catch(error => {
   process.stderr.write(`${escapeControls(error.message)}\n${error instanceof UsageError ? 'Run with --help for usage.\n' : ''}`);

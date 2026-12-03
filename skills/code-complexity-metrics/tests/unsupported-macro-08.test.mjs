@@ -32,8 +32,8 @@ test('E08 unsupported macro preserves known local explain and null metrics', asy
   assert.deepEqual(badResult.metrics, {cognitive: 0});
   assert.equal(goodResult.id, good.id);
   assert.deepEqual(goodResult.metrics, {cognitive: 0});
-  const {report, selected} = makeReport(aggregateResult);
-  const explain = markdown(report, selected, aggregateResult, true);
+  const {report, presented} = makeReport(aggregateResult);
+  const explain = markdown(report, presented, aggregateResult, true);
   assert.match(explain, /fn bad\(\)\{unknown!\(a; => b\);\} +(?:\| +— +){4}\| +— \/\/ error:/);
   assert.match(explain, /rust-unsupported-macro-arguments/);
 });

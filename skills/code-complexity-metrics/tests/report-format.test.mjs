@@ -6,6 +6,10 @@ import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {schema, valid} from './schema-validator.mjs';
+import {rulesVersion} from '../scripts/rules-version.mjs';
+import {readFileSync} from 'node:fs';
+
+const {version} = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
 // One style and one shape for the report: snake_case keys, public file entries,
 // one summary header in every text format, and {code, message} diagnostics.
@@ -86,9 +90,9 @@ test('Markdown, --explain and CSV share one summary header, equal to the JSON su
     assert.equal(explain[2], expected, name);
     assert.equal(csv[1], `# ${expected}`, name);
     // The version lines follow the summary in the same order in all three.
-    assert.deepEqual(table.slice(3, 8).filter(Boolean), ['Version: 20261122.0.0', 'Rules version: 3.6'], name);
-    assert.deepEqual(explain.slice(3, 8).filter(Boolean), ['Version: 20261122.0.0', 'Rules version: 3.6'], name);
-    assert.deepEqual(csv.slice(2, 4), ['# Version: 20261122.0.0', '# Rules version: 3.6'], name);
+    assert.deepEqual(table.slice(3, 8).filter(Boolean), [`Version: ${version}`, `Rules version: ${rulesVersion}`], name);
+    assert.deepEqual(explain.slice(3, 8).filter(Boolean), [`Version: ${version}`, `Rules version: ${rulesVersion}`], name);
+    assert.deepEqual(csv.slice(2, 4), [`# Version: ${version}`, `# Rules version: ${rulesVersion}`], name);
   }
   const spelled = run(dir, ...cases['filter, exclude and top'], '--explain').stdout;
   assert.doesNotMatch(spelled, /functions found|functions selected|has errors:/);

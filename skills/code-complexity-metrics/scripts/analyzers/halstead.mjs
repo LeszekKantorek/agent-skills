@@ -1,6 +1,7 @@
 // A reported function contributes its parameters and body. Its declaration
-// keyword, modifiers, name and return type are outside the scope. A local
-// function's declaration, parameters and body are part of the enclosing outer.
+// keyword, modifiers, name, generic parameters, return type and `where` clause
+// are outside the scope. A local function's declaration, parameters and body are
+// part of the enclosing outer.
 const scopeFields = ['parameter', 'parameters', 'body'];
 
 export function collectHalstead(prepared, source, classify) {

@@ -30,11 +30,16 @@ test('prepares locations for every outer before filtering and preserves selected
   const second = record('2', file, 'f', next, source.length, 1, 0);
   const hidden = record('3', file, 'g', source.length, source.length, 1, 14);
   const result = makeReport(aggregate([hidden, second, first]), 'f');
-  assert.deepEqual(result.selected, [first, second]);
+  assert.deepEqual(result.presented, [first, second]);
   assert.deepEqual(result.report.functions.map(item => item.location), ['sample.js:1:4', 'sample.js:2:1']);
   assert.deepEqual(result.report.functions.map(item => item.end_line), [1, 2]);
-  assert.deepEqual(result.functionLocationsById.get('1'), { name: 'f', location: 'sample.js:1:4', end_line: 1 });
-  assert.deepEqual(result.functionLocationsById.get('3'), { name: 'g', location: 'sample.js:2:15', end_line: 2 });
+  assert.deepEqual(result.report.functions.map(({ name, location, end_line }) => ({ name, location, end_line })), [
+    { name: 'f', location: 'sample.js:1:4', end_line: 1 },
+    { name: 'f', location: 'sample.js:2:1', end_line: 2 },
+  ]);
+  // A function that the filter hid has its location prepared all the same.
+  assert.deepEqual(makeReport(aggregate([hidden, second, first]), 'g').report.functions.map(({ name, location, end_line }) => ({ name, location, end_line })),
+    [{ name: 'g', location: 'sample.js:2:15', end_line: 2 }]);
 });
 
 test('uses native Windows paths for same-drive, different-drive and UNC locations', { skip: process.platform !== 'win32' }, () => {
@@ -48,7 +53,7 @@ test('uses native Windows paths for same-drive, different-drive and UNC location
 test('display paths preserve UNC share roots and POSIX literal backslashes', () => {
   // Exercise the actual private helper with path semantics and cwd supplied in isolation.
   const moduleSource = readFileSync(new URL('../scripts/public-report.mjs', import.meta.url), 'utf8');
-  const helper = moduleSource.slice(moduleSource.indexOf('function displayPath('), moduleSource.indexOf('\nfunction compareDiagnostics('));
+  const helper = moduleSource.slice(moduleSource.indexOf('function displayPath('), moduleSource.indexOf('\n// A public diagnostic, and the error'));
   function display(pathApi, cwd, file) {
     return runInNewContext(`${helper}\ndisplayPath(file)`, { path: pathApi, process: { cwd: () => cwd }, file });
   }

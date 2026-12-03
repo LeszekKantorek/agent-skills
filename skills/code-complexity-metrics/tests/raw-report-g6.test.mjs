@@ -36,7 +36,7 @@ async function withDir(files, body) {
   } finally { await rm(dir, {recursive: true, force: true}); }
 }
 
-test('JSON carries raw paths and messages: single backslashes after JSON.parse', () => withDir({'a.js': 'function f() {}'}, dir => {
+test('JSON carries raw paths: single backslashes after JSON.parse', () => withDir({'a.js': 'function f() {}'}, dir => {
   const file = path.join(dir, 'a.js');
   const result = run(dir, '--path', file);
   assert.equal(result.status, 0, result.stderr);
@@ -44,11 +44,11 @@ test('JSON carries raw paths and messages: single backslashes after JSON.parse',
   // A file entry holds the path as a location does, relative to the working directory and raw.
   assert.deepEqual(report.files, [{path: path.relative(dir, file).replaceAll('\\', '/'), analyzed: true, function_discovery_complete: true}]);
   assert.ok(result.stdout.includes(`"path": ${JSON.stringify(report.files[0].path)}`));
-  // A message that quotes an absolute path keeps its single backslashes as well.
+  // A read error does not quote the absolute path: the location names the file.
   const missing = path.join(dir, 'missing.js');
   const failed = run(dir, '--path', file, '--path', missing);
   const diagnostic = JSON.parse(failed.stdout).diagnostics.find(d => d.code === 'read-error');
-  assert.ok(diagnostic.message.includes(path.resolve(missing)), diagnostic.message);
+  assert.equal(diagnostic.message, 'ENOENT: no such file or directory');
   assert.equal(diagnostic.name, null);
   assert.equal(diagnostic.end_line, null);
   assert.equal(diagnostic.location, path.relative(dir, missing).replaceAll('\\', '/'));
