@@ -1,6 +1,6 @@
 # Generic metric rules
 
-Rules version: **2.5**.
+Rules version: **2.6**.
 
 The shared rules and the relevant language document form one scoring profile:
 
@@ -220,7 +220,7 @@ An explicitly selected file under `node_modules` or a Cargo build directory gets
 
 An edge from a function to itself adds no point. A call from file scope adds no Fan-In. Repeated calls to the same target contribute once in Fan-Out. Repeated calls from the same caller contribute once in Fan-In.
 
-Report diagnostics describe the files selected for the report.
+Report diagnostics describe the files selected for the report. A graph source outside the report adds one `CALL_GRAPH_INCOMPLETE` diagnostic when it cannot be read or scanned, or when a diagnostic covers one of its call sites. Fan-In can then miss callers.
 
 Resolvers use the [shared reason codes](../call-graph-reasons.mjs). Use `dynamic-member` for a call through a member with an unknown target. Use `dynamic-value` when the analyzer cannot identify the target from the bound value. Use `external-module` for calls through an external JavaScript module or Rust crate. Language-specific codes such as `trait-dispatch` and `computed-member` identify distinct resolution cases.
 

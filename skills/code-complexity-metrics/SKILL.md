@@ -9,7 +9,7 @@ description: Measure and explain control flow, implementation size, and call dep
 
 The [generic metric rules](scripts/rules/generic-metric-rules.md) define Cognitive Complexity, Halstead Volume, Fan-In, Fan-Out, and Instability. Read them with the [Rust mappings](scripts/rules/rust-metric-rules.md) or [JavaScript mappings](scripts/rules/javascript-metric-rules.md) when interpreting results.
 
-Rules version: **2.5**. Recognized Rust macro arguments contribute recursively. Unsupported syntax produces diagnostics.
+Rules version: **2.6**. Recognized Rust macro arguments contribute recursively. Unsupported syntax produces diagnostics.
 
 Reports record the application version.
 Derive new combinations from shared rules. Request a new rule for a genuine classification gap or conflict.
@@ -75,6 +75,7 @@ Notes:
 * Cognitive Complexity and Halstead Volume exclude contributions on physical lines covered by diagnostics.
   `Error` identifies the first relevant diagnostic. Markdown and CSV show `None` when a function has no relevant error. JSON uses `null`.
   Discovery completeness remains a separate field.
+  `CALL_GRAPH_INCOMPLETE` names a graph source outside the report whose errors can hide callers.
 * The call graph covers the projects containing the report files. `--path` and `--filter` select
   what appears in the report.
 * The project's boundary is the nearest enclosing Git repository. Outside Git, use the nearest

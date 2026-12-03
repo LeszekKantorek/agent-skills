@@ -3,13 +3,35 @@ import {CallGraphReason as Reason} from '../../call-graph-reasons.mjs';
 import {addBinding, definition, field, named, resolved, spelling, unresolved, unwrapParentheses} from '../call-graph-syntax.mjs';
 
 const ordinaryTypes = new Set(['struct_item', 'enum_item', 'union_item', 'trait_item']);
-const conditionalAttributes = new Set(['cfg', 'cfg_attr']);
+const removingAttributes = new Set(['cfg', 'cfg_attr']);
 const localValueKind = 'local-value';
 const lexicalBindings = new Set([localValueKind, Reason.parameter, Reason.genericType, 'closure-binding', Reason.mutableBinding]);
 const ignoredNodes = new Set(['attribute_item', 'inner_attribute_item', 'macro_definition', 'token_tree']);
 const identifierNodes = new Set(['identifier', 'type_identifier', 'self', 'super', 'crate', 'primitive_type']);
 const nameOf = (file, node) => spelling(file, node)?.replace(/^r#/, '');
-const cfg = (file, attributes) => attributes.some(attribute => conditionalAttributes.has(nameOf(file, named(attribute)[0])));
+
+// The attributes that cfg_attr applies when its predicate holds. Commas inside
+// the predicate belong to nested token trees.
+function cfgAttrNames(file, attribute) {
+  const args = field(attribute, 'arguments');
+  if (args?.type !== 'token_tree') return null;
+  const items = [[]];
+  for (const token of args.children.slice(1, -1)) {
+    if (token.type === ',') items.push([]);
+    else items.at(-1).push(token);
+  }
+  return items.slice(1).filter(item => item.length).map(([first]) => nameOf(file, first));
+}
+
+// Whether the attribute is one of the given attributes, or a cfg_attr that can
+// apply one. Unreadable cfg_attr arguments remain conditional.
+function conditionalAttribute(file, attribute, applied) {
+  const name = nameOf(file, named(attribute)[0]);
+  if (name !== 'cfg_attr') return name === 'cfg' && applied.has('cfg');
+  const names = cfgAttrNames(file, attribute);
+  return names === null || names.some(item => applied.has(item));
+}
+const cfg = (file, attributes) => attributes.some(attribute => conditionalAttribute(file, attribute, removingAttributes));
 const attributesOf = node => named(node).filter(child => child.type === 'inner_attribute_item').flatMap(named);
 
 function entries(node) {
@@ -232,6 +254,9 @@ function macroDependency(file, node) {
 
 function indexRust(files, probe) {
   const indexed = new Set();
+  // A file declared as a module by several crate roots is indexed once, in the
+  // context that reaches it first, so its calls and definitions are not repeated.
+  const fileModules = new Map();
   const calls = [], impls = [], writes = [];
 
   function moduleAt(file, node, parent, name, directories, explicit, lineage, context, conditional = false) {
@@ -242,6 +267,7 @@ function indexRust(files, probe) {
     if (!parent && explicit) module.root = module;
     module.scope = scope(module);
     indexed.add(file);
+    if (node === file.analysis.tree) fileModules.set(file, module);
     visitContainer(node, module.scope, null, conditional, new Map());
     return module;
   }
@@ -268,7 +294,9 @@ function indexRust(files, probe) {
     if (!parent.root) return {kind: Reason.unknownCrateRoot};
     if (current !== parent.scope && configured === undefined) return {kind: Reason.unsupportedBlockModule};
     // A conditional path attribute can replace the conventional layout.
-    if (attributes.some(attribute => nameOf(file, named(attribute)[0]) === 'cfg_attr')) return {kind: Reason.conditionalCfg};
+    if (attributes.some(attribute => conditionalAttribute(file, attribute, new Set(['path'])))) {
+      return {kind: Reason.conditionalCfg};
+    }
     const candidates = configured === undefined
       ? [path.join(parent.directory, name + '.rs'), path.join(parent.directory, name, 'mod.rs')]
       : [path.resolve(parent.attributeDir, configured)];
@@ -277,6 +305,8 @@ function indexRust(files, probe) {
     const matched = matches[0];
     if (!matched?.file) return {kind: Reason.moduleOutsideInput};
     if (parent.lineage.has(matched.file.identity)) return {kind: Reason.cyclicModule};
+    const existing = fileModules.get(matched.file);
+    if (existing) return {kind: 'module', module: existing};
     const attributeDir = path.dirname(matched.candidate);
     const directory = configured !== undefined || path.basename(matched.candidate) === 'mod.rs'
       ? attributeDir : path.join(attributeDir, name);

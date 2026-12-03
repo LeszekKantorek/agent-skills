@@ -761,3 +761,46 @@ fn healthy() {
   assert.equal(report.status, 1);
   assert.match(report.stderr, /rust-unsupported-macro-arguments/);
 });
+
+test('Rust module shared by two crate roots is indexed once', async t => {
+  const {read} = await fixture(t, {
+    'Cargo.toml': '[package]\nname = "x"\n',
+    'src/lib.rs': 'mod util; pub fn lib_entry() { util::helper(); }',
+    'src/main.rs': 'mod util; fn main() { util::caller(); }',
+    'src/util.rs': 'pub fn helper() {} pub fn caller() { helper(); helper(); }',
+  }, ['src/lib.rs', 'src/main.rs', 'src/util.rs']);
+  const result = await read();
+  assert.equal(record(result, 'helper').metrics.fan_in, 2);
+  assert.equal(record(result, 'caller').metrics.fan_out, 1);
+  assert.equal(record(result, 'caller').metrics.fan_in, 1);
+});
+
+test('Rust cfg_attr is conditional only when it can apply cfg or a module path', async t => {
+  const {read} = await fixture(t, {
+    'lib.rs': `
+      #[cfg_attr(all(feature = "a", unix), inline, allow(dead_code))] fn helper() { other(); }
+      #[cfg_attr(test, cfg(unix))] fn gated() {}
+      fn other() {}
+      fn user() { helper(); gated(); }`,
+  });
+  const result = await read();
+  assert.equal(record(result, 'helper').metrics.fan_in, 1);
+  assert.equal(record(result, 'other').metrics.fan_in, 1);
+  assert.deepEqual(record(result, 'user').fan_out, partial(1, 'conditional-cfg'));
+});
+
+test('CLI reports a graph source whose parse error hides a call', async t => {
+  const {run} = await fixture(t, {
+    'package.json': '{}',
+    'target.mjs': 'export function target() {}',
+    'caller.mjs': 'import {target} from "./target.mjs";\nexport function user() { target(); let = = ; }\n',
+    'quiet.mjs': 'function quiet( {',
+  });
+  const result = run(['target.mjs']);
+  const report = readReport(result, 1);
+  assert.equal(report.summary.has_errors, true);
+  assert.equal(report.summary.function_discovery_complete, true);
+  assert.deepEqual(report.diagnostics.map(d => d.location), ['caller.mjs:0:0:null']);
+  assert.match(report.diagnostics[0].error, /^CALL_GRAPH_INCOMPLETE: javascript-parse-error: /);
+  assert.match(result.stderr, /caller\.mjs:0:0:null: CALL_GRAPH_INCOMPLETE/);
+});

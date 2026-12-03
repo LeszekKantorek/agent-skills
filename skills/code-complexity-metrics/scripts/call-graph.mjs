@@ -131,11 +131,14 @@ export function buildCallGraph(aggregate, results, scope = 'input_files') {
     ...rustCalls(files.filter(file => file.language === 'rust'), probe),
   ].sort(compareSites);
   const outerNodes = new Map(files.flatMap(file => file.analysis.functions.map(({id, root}) => [id, root])));
+  // Files where a diagnostic hides a call site, and therefore possibly a caller.
+  const damagedCallFiles = new Set();
   const unresolved = [], outgoing = new Map(), incoming = new Map(), potential = new Map();
   for (const {file, node, caller, callee, resolution, writtenPath} of calls) {
     const owner = file.analysis.ownerByNode.get(node);
     let {target = null, reason = null, mayTargetInput = false} = resolution;
     const callDamaged = target?.kind !== 'macro' && diagnostics.rowDamaged(file.fileId, node);
+    if (callDamaged) damagedCallFiles.add(file.fileId);
     if (callDamaged || (target && diagnostics.definitionDamaged(target))) {
       target = null;
       reason = Reason.analysisGap;
@@ -179,5 +182,6 @@ export function buildCallGraph(aggregate, results, scope = 'input_files') {
       incoming: edgesIn,
     };
   }
+  aggregate.damagedCallFiles = [...damagedCallFiles].sort();
   aggregate.callGraph = {scope, ...coverage(unresolved, aggregate.diagnostics.length > 0)};
 }

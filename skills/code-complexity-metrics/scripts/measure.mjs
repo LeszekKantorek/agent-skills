@@ -149,12 +149,25 @@ async function analyzeFile(file, reportScores) {
   } finally { parsed?.dispose(); }
 }
 
+// Errors in graph sources outside the report can hide callers and calls.
+// Report each affected file or scanned directory once.
+function reportGraphGaps(reportAggregate, gaps) {
+  const byFile = new Map();
+  for (const {fileId, code, message} of gaps) {
+    if (!byFile.has(fileId)) byFile.set(fileId, `${code}: ${message}`);
+  }
+  for (const [file, message] of byFile) {
+    reportAggregate.diagnostics.push({...diagnostic('CALL_GRAPH_INCOMPLETE', 'input', message, file), affectsFunctionDiscovery: false});
+  }
+  if (byFile.size) reportAggregate.hasErrors = true;
+}
+
 async function attachProjectGraph(reportAggregate, reportResults, reportFiles, cwd) {
   const {projects, physicalPaths} = await projectFilesForReports(reportFiles, cwd);
   const reportsByFile = new Map(reportResults.map(result => [result.fileId, result]));
   const reportsByPath = new Map(reportResults.map(result => [normalized(result.fileId), result]));
   const filesByPath = new Map(), graphById = new Map(), reportGraphFiles = new Map();
-  const projectFiles = [];
+  const projectFiles = [], graphGaps = [];
   for (const {files, errors} of projects) {
     const projectResults = [];
     for (const file of files) {
@@ -168,7 +181,14 @@ async function attachProjectGraph(reportAggregate, reportResults, reportFiles, c
     const project = aggregate(projectResults, graphDiagnostics);
     buildCallGraph(project, projectResults);
     for (const record of project.functions) graphById.set(record.id, record.callGraph);
+    // A scan error or an unanalyzed source hides unknown calls. A parse error
+    // matters when it covers a call site.
+    const hidden = new Set([...project.damagedCallFiles,
+      ...project.files.filter(file => !file.analyzed).map(file => file.fileId)]);
+    graphGaps.push(...errors.map(({file, error}) => ({fileId: file, code: 'PROJECT_SCAN_ERROR', message: error.message})),
+      ...project.diagnostics.filter(d => hidden.has(d.fileId) && !reportsByFile.has(d.fileId)));
   }
+  reportGraphGaps(reportAggregate, graphGaps);
   for (const {fileId} of reportAggregate.functions) {
     if (reportGraphFiles.has(fileId)) continue;
     const physical = physicalPaths.get(fileId);
