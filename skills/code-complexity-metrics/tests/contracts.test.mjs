@@ -35,8 +35,7 @@ test('contract: registry chooses a language analyzer once and rejects unsupporte
   assert.equal(analyzerFor('javascript'), javascriptAnalyzer);
   assert.throws(() => analyzerFor('unknown'), /Unsupported language/);
   for (const analyzer of [rustAnalyzer, javascriptAnalyzer]) {
-    assert.equal(typeof analyzer.prepare, 'function'); assert.equal(typeof analyzer.analyze, 'function');
-    assert.throws(() => analyzer.prepare({}, '', 'file'), /not implemented yet|Expected a parsed (Rust|JavaScript) tree/);
+    assert.deepEqual(Object.keys(analyzer), ['analyze']);
     assert.throws(() => analyzer.analyze({}, '', 'file'), /not implemented yet|Expected a parsed (Rust|JavaScript) tree/);
   }
 });

@@ -6,32 +6,6 @@
     "sourceLocation": {
       "type": "string",
       "pattern": "^(?:[^\\\\\\x00-\\x1F\\x7F-\\x9F\\u2028\\u2029]|\\\\\\\\|\\\\[rnt]|\\\\u(?:00(?:0[0-8BCEF]|1[0-9A-F]|7F|8[0-9A-F]|9[0-9A-F])|202[89]))+:[1-9][0-9]*:[1-9][0-9]*:[0-9]+(?![\\s\\S])"
-    },
-    "fanOutDetails": {
-      "type": "object",
-      "properties": {
-        "unresolved_count": {"type": "integer", "minimum": 0},
-        "unresolved_calls": {
-          "type": "array",
-          "description": "Unresolved outgoing calls with their source positions and resolution reasons.",
-          "items": {
-            "type": "object",
-            "properties": {
-              "location": {
-                "type": "string",
-                "description": "Call position as file:line:column in UTF-16 units.",
-                "pattern": "^(?:[^\\\\\\x00-\\x1F\\x7F-\\x9F\\u2028\\u2029]|\\\\\\\\|\\\\[rnt]|\\\\u(?:00(?:0[0-8BCEF]|1[0-9A-F]|7F|8[0-9A-F]|9[0-9A-F])|202[89]))+:[1-9][0-9]*:[1-9][0-9]*(?![\\s\\S])"
-              },
-              "call": {"type": ["string", "null"]},
-              "reasons": {"type": "array", "items": {"type": "string"}, "minItems": 1}
-            },
-            "required": ["location", "call", "reasons"],
-            "additionalProperties": false
-          }
-        }
-      },
-      "required": ["unresolved_count", "unresolved_calls"],
-      "additionalProperties": false
     }
   },
   "properties": {
@@ -116,31 +90,11 @@
               "halstead_volume": {
                 "type": "number",
                 "minimum": 0
-              },
-              "fan_in": {
-                "type": "integer",
-                "minimum": 0,
-                "description": "Distinct confirmed functions that call this outer."
-              },
-              "fan_out": {
-                "type": "integer",
-                "minimum": 0,
-                "description": "Distinct call destinations of this outer and its nested functions. Includes written paths when the target definition cannot be resolved."
-              },
-              "instability": {
-                "anyOf": [
-                  {"type": "number", "minimum": 0, "maximum": 1},
-                  {"const": "NaN"}
-                ],
-                "description": "Fan-Out divided by Fan-In plus Fan-Out. The string NaN when both counts are zero."
               }
             },
             "required": [
               "cognitive_complexity",
-              "halstead_volume",
-              "fan_in",
-              "fan_out",
-              "instability"
+              "halstead_volume"
             ],
             "additionalProperties": false
           },
@@ -176,35 +130,6 @@
             ],
             "additionalProperties": false
           },
-          "call_graph": {
-            "type": "object",
-            "properties": {
-              "fan_in": {
-                "type": "object",
-                "properties": {
-                  "callers_count": {"type": "integer", "minimum": 0},
-                  "callers": {
-                    "type": "array",
-                    "description": "One entry per distinct confirmed caller. The location identifies its first call site.",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "name": {"type": "string"},
-                        "location": {"$ref": "#/$defs/sourceLocation"}
-                      },
-                      "required": ["name", "location"],
-                      "additionalProperties": false
-                    }
-                  }
-                },
-                "required": ["callers_count", "callers"],
-                "additionalProperties": false
-              },
-              "fan_out": {"$ref": "#/$defs/fanOutDetails"}
-            },
-            "required": ["fan_in", "fan_out"],
-            "additionalProperties": false
-          },
           "error": {
             "type": [
               "string",
@@ -217,7 +142,6 @@
           "location",
           "metrics",
           "halstead_counts",
-          "call_graph",
           "error"
         ],
         "additionalProperties": false

@@ -1,6 +1,6 @@
 # Rust metric rules
 
-Rules version: **2.6**.
+Rules version: **3.0**.
 
 The [generic metric rules](generic-metric-rules.md) define Cognitive scoring and function ownership. Apply the [recursive composition rules](generic-metric-rules.md#recursive-composition) at every nesting level.
 
@@ -71,18 +71,10 @@ Use the [shared Halstead rules](generic-metric-rules.md#halstead-volume) and cla
 | --- | --- |
 | Declarations and control flow | Count declaration and control keywords, including `let`, `const`, `static`, `if`, `match`, `for`, `loop`, `else`, `return`, and `break`. Count an initializer's `=` once. A match arm's arrow contributes `match_arm`. |
 | Calls, access, and operators | Count `call`, `member_access`, and `index` for the respective operations. Count written operators such as `?` for propagation. Use separate keys for unary negation, dereference, and borrowing. |
-| Nested functions and closures | Map `fn` to `function` and a closure's parameter delimiter pair to one `=>` operator. The JavaScript counterparts use the same keys. Visit the nested header and body. |
+| Functions and closures | For a nested function or closure, map `fn` to `function` and a closure's parameter delimiter pair to one `=>` operator. The JavaScript counterparts use the same keys. Visit the nested header and body. For the outer, visit its parameters and body only. Parameters contribute their patterns, `self`, lifetimes, and types. A `&` or `mut` in a parameter pattern or type, as in `&self`, `&'a mut str`, or `mut y`, adds no operator; borrowing counts only for a borrow expression. The outer's `fn`, closure delimiters, modifiers, name, generic parameters, return type, and `where` clause add no occurrences. |
 | Identifiers, literals, and patterns | Count identifiers, type names, field names, labels, lifetimes, and literals by category and exact spelling. Visit path segments as operands. Count alternatives, ranges, and rest as pattern operators. Count each negative number in a pattern as one operand with its sign. Skip structural separators and delimiters. |
 | Macros and attributes | Count recognized written macro arguments using their recovered roles and source ranges. The macro name and invocation delimiters add no occurrences. Skip macro definition templates and attributes. Unsupported argument syntax retains its diagnostic. |
 
+In `fn calculate(price: i32) -> i32 { let total = price + 2; return send(total); }` the operators are `let`, `=`, `+`, `return`, and `call`. The seven operands `price`, `i32`, `total`, `price`, `2`, `send`, and `total` contain five distinct keys; the return type adds nothing. The resulting Volume is `12 × log₂(10)`, about 39.86. In `fn show(&self, text: &'a mut str, mut y: u8) {}` the six operands are `self`, `text`, `'a`, `str`, `y`, and `u8`, with no operators, so the Volume is `6 × log₂(6)`, about 15.51.
+
 Both operations in `obj.run()` contribute, because the expression accesses a field and invokes it. The operands are `obj` and `run`. The parentheses add no separate operation.
-
-## Call graph
-
-Use the [shared call graph rules](generic-metric-rules.md#call-graph). The analyzer indexes statically bound functions and closures, inline modules, and file modules reached from conventional crate roots in the analyzed projects. It recognizes `crate::`, `self::`, `super::`, explicit imports, and aliases. Explicit qualified paths can resolve to inherent methods when the declaration is unique.
-
-A module file declared by several crate roots is indexed once, from the first root that reaches it. Items under `cfg`, or under `cfg_attr` that can apply `cfg`, are conditional. A `cfg_attr` that can apply `path` makes a file module conditional. Other `cfg_attr` attributes leave calls resolvable.
-
-Trait dispatch, type-dependent calls, and ambiguous imports remain unresolved. Count each distinct written macro path once per outer for Fan-Out. For example, two invocations of `transport::send!` and one invocation of `assert!` contribute two points. The count uses the written path, including an alias when the invocation uses one.
-
-Recognized function calls in written macro arguments keep their source locations and contribute separately. A diagnostic about unsupported arguments leaves an intact macro path available for Fan-Out.

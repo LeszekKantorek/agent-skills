@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {parse} from '../scripts/parser.mjs';
-import {analyze, prepare} from '../scripts/analyzers/rust/analyze.mjs';
+import {analyze} from '../scripts/analyzers/rust/analyze.mjs';
+import {prepare} from '../scripts/analyzers/rust/analyze-ast.mjs';
 import {cognitive} from '../scripts/analyzers/rust/cognitive.mjs';
 const walk = n => [n,...n.children.flatMap(walk)];
 async function run(source) { const p=await parse(source,'rust'); try {return analyze(p.tree,source,'file');} finally {p.dispose();} }

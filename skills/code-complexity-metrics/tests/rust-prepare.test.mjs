@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {parse} from '../scripts/parser.mjs';
-import {prepare} from '../scripts/analyzers/rust/analyze.mjs';
+import {prepare} from '../scripts/analyzers/rust/analyze-ast.mjs';
 import {parseMacroArguments} from '../scripts/analyzers/rust/macro-arguments.mjs';
 const walk = n => [n, ...n.children.flatMap(walk)];
 async function prepared(source) { const p = await parse(source, 'rust'); try { return prepare(p.tree, source, 'file'); } finally { p.dispose(); } }

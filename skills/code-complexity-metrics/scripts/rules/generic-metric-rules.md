@@ -1,16 +1,14 @@
 # Generic metric rules
 
-Rules version: **2.6**.
+Rules version: **3.0**.
 
 The shared rules and the relevant language document form one scoring profile:
 
 * [Rust metric rules](rust-metric-rules.md).
 * [JavaScript metric rules](javascript-metric-rules.md).
 
-Use these rules for both local scores and call dependencies.
-
 * This profile defines scoring and test expectations. Derive combinations of recognized constructs using the recursive composition rules below.
-* Measurements use written syntax. The graph resolves a call when syntax identifies a unique target in the analyzed projects.
+* Measurements use written syntax.
 * Rules are versioned independently of the parser. Parser updates do not change the scoring rules.
 * An **outer** is a function without an enclosing function. Only outers receive report records and contribute to reported function counts.
 * Module-level functions, methods, anonymous functions, and closures outside another function can be outers. Visibility and exports do not determine ownership.
@@ -35,7 +33,7 @@ Tree-sitter parses the source with the language grammar. A registry selects the 
 1. Build Analyze AST, preserving parser node types, child fields, child order, relevant tokens, and original source locations.
 2. Complete syntax that requires additional parsing, such as Rust macro arguments. Finish the structure before scoring.
 3. Traverse for Cognitive Complexity and write each node's contribution to `score.cognitive`.
-4. Record Halstead occurrences within each reported function body.
+4. Record Halstead occurrences within each reported function's parameters and body.
 
 Each node starts with `score: { cognitive: 0 }`. This field contains only that node's local contributions. A node can represent several scored actions. A single action represented by multiple parser nodes contributes only once.
 
@@ -191,7 +189,7 @@ Halstead Volume measures the number and variety of operators and operands in the
 
 When `η1 + η2` is at most 1, Volume is 0. Otherwise, calculate `(N1 + N2) × log₂(η1 + η2)`.
 
-1. Visit the body of each outer. Include declarations, headers, and bodies of functions nested inside that body. The outer's own header is outside the Halstead scope.
+1. Visit the parameters and body of each outer. Parameters include their patterns, default values, and type annotations. Include declarations, headers, and bodies of functions nested inside the parameters or body. The rest of the outer's own header is outside the Halstead scope: its declaration keyword, modifiers, name, generic parameters, and return type. A function in a default value therefore contributes to both metrics of the outer, as it would in the body.
 2. Classify written operations, identifiers, and literals using the language mappings. Operators use keys for the operation. Operand keys use a category and the exact source spelling.
 3. Record each occurrence once with its original source location. Exclude occurrences whose starting row is covered by a diagnostic, as for Cognitive Complexity.
 4. Add the surviving occurrences and count the distinct keys in each category separately. Calculate Volume once for the entire outer.
@@ -205,25 +203,3 @@ JSON retains the numeric result. CSV and Markdown display Volume to two decimal 
 `--explain` gives one Volume for the outer. The fragment column shows source lines. The five columns beside it show the Cognitive increment and additions to `N1`, `N2`, `eta1`, and `eta2`. Each distinct item increases `eta1` or `eta2` on its first retained source line.
 
 Adding the line values recovers the function totals. A dash marks an unavailable Cognitive increment. The report puts numbers for lines that cannot be annotated safely below the code block with the original line number.
-
-## Call graph
-
-The analyzer builds a separate graph for each project containing a report file. Files selected by `--path` and functions selected by `--filter` limit the report. Surrounding project sources contribute callers and targets to the graph. A function identity includes its declaration location and language context. File aliases resolve through the same physical declaration. Calls with multiple possible targets or an unknown target remain unresolved.
-
-An explicitly selected file under `node_modules` or a Cargo build directory gets a graph limited to that file.
-
-| Metric | Calculation |
-| --- | --- |
-| Fan-In | Count distinct functions that call the reported outer. Use the nearest caller, so two separate closures can count as two callers. |
-| Fan-Out | Count distinct destinations from the outer and its nested functions. Use the resolved definition when available. Otherwise use a named path visible in the source. Include local closures and Rust macro paths. |
-| Instability | Divide Fan-Out by Fan-In plus Fan-Out. Report `NaN` when both are zero. |
-
-An edge from a function to itself adds no point. A call from file scope adds no Fan-In. Repeated calls to the same target contribute once in Fan-Out. Repeated calls from the same caller contribute once in Fan-In.
-
-Report diagnostics describe the files selected for the report. A graph source outside the report adds one `CALL_GRAPH_INCOMPLETE` diagnostic when it cannot be read or scanned, or when a diagnostic covers one of its call sites. Fan-In can then miss callers.
-
-Resolvers use the [shared reason codes](../call-graph-reasons.mjs). Use `dynamic-member` for a call through a member with an unknown target. Use `dynamic-value` when the analyzer cannot identify the target from the bound value. Use `external-module` for calls through an external JavaScript module or Rust crate. Language-specific codes such as `trait-dispatch` and `computed-member` identify distinct resolution cases.
-
-JSON retains numeric Instability without rounding. CSV, Markdown, and `--explain` display it to two decimal places. For undefined Instability, JSON uses the string `"NaN"`. Other formats display `NaN`.
-
-JSON and `--explain` list each distinct caller counted in Fan-In with the location of its first call. They also list unresolved outgoing calls with their locations, written targets, and reasons. The `--explain` source table credits each Fan-Out destination to its first contributing line.

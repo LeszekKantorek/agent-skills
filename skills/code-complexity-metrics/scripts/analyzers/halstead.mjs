@@ -1,5 +1,8 @@
-// The body is the starting boundary only for reported functions. A local
-// function's declaration, parameters and body are part of the enclosing body.
+// A reported function contributes its parameters and body. Its declaration
+// keyword, modifiers, name and return type are outside the scope. A local
+// function's declaration, parameters and body are part of the enclosing outer.
+const scopeFields = ['parameter', 'parameters', 'body'];
+
 export function collectHalstead(prepared, source, classify) {
   const occurrences = [];
   let node;
@@ -16,9 +19,7 @@ export function collectHalstead(prepared, source, classify) {
   };
   const emit = {operator, operand};
   for (const {id, root} of prepared.functions) {
-    const body = childField(root, 'body');
-    if (!body) continue;
-    const stack = [body];
+    const stack = scopeFields.map(field => childField(root, field)).filter(Boolean).reverse();
     while (stack.length) {
       node = stack.pop();
       if (prepared.ownerByNode.get(node) !== id) continue;

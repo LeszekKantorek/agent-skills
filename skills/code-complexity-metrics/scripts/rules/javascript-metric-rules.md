@@ -1,6 +1,6 @@
 # JavaScript metric rules
 
-Rules version: **2.6**.
+Rules version: **3.0**.
 
 The [generic metric rules](generic-metric-rules.md) define shared scoring, ownership, and table notation. This document specifies JavaScript syntax mappings and exceptions.
 
@@ -84,18 +84,10 @@ Use the [shared Halstead rules](generic-metric-rules.md#halstead-volume) and cla
 | Declarations and patterns | Count `let`, `const`, `var`, and `using`. Count `=` once for an initializer or default. Visit binding identifiers and written property keys. Count rest and spread as distinct operators. Pattern delimiters and key separators add no occurrences. |
 | Calls and access | Count `call` for ordinary calls and tagged templates, `member_access` for property access, and `index` for bracket access. Use `new` and `import` for constructor expressions and dynamic imports. Each written `?.` adds `optional_chain` in addition to the operation it guards. |
 | Operators and control flow | Count written arithmetic, comparison, logical, assignment, update, and other operators recognized by the parser. Separate unary sign operators from binary addition and subtraction. A ternary expression contributes one `conditional` operator. |
-| Nested functions | Count the function declaration or arrow operator and visit its header and body. Count a written `async` and a generator's declaration marker. The outer's own header is excluded. |
+| Functions | For a nested function, count the function declaration or arrow operator and visit its header and body. Count a written `async` and a generator's declaration marker. For the outer, visit its parameters and body only. Its `function` keyword, arrow operator, `async`, generator marker, accessor keyword, and name add no occurrences. A computed method name and decorators run in the surrounding scope and belong to no outer. |
 | Identifiers and literals | Count identifiers and labels. Count each number, Boolean, `null`, string, and regular expression as an operand with its exact spelling. |
 | Templates | A template without substitutions is one operand. An interpolated template contributes one `template_literal` operator, one operand for each nonempty text chunk between substitutions, and the ordinary contributions of each substitution expression. Keep escape spellings in their containing chunk. |
 
-For `const total = price + 2; return send(total);`, the five operators are `const`, `=`, `+`, `return`, and `call`. The five operands contain four distinct keys because `total` appears twice. The resulting Volume is `10 × log₂(9)`, about 31.70.
+For the body `const total = price + 2; return send(total);`, the five operators are `const`, `=`, `+`, `return`, and `call`. The five operands contain four distinct keys because `total` appears twice. The resulting Volume is `10 × log₂(9)`, about 31.70. In `function calculate(price) { … }` the parameter adds one more `price` operand, so the outer's Volume is `11 × log₂(9)`, about 34.87.
 
-## Call graph
-
-Use the [shared call graph rules](generic-metric-rules.md#call-graph). The analyzer follows local, statically bound functions and direct closure calls. It uses lexical scope and respects shadowing by parameters and declarations. It follows relative ESM imports, including aliases, namespace imports, and explicit re-exports, within the analyzed projects.
-
-A `const` or `let` initialized directly with a function can resolve to that definition. If the analyzer finds a write to the `let` binding, its calls remain unresolved.
-
-A class reference can resolve to one of its own public static methods through dot access or a literal string key. The analyzer follows simple class aliases and indexed imports. Property writes, conflicting definitions, or unknown computed static names can make a method unresolved. The analyzer also accounts for direct `eval` and class values passed to calls, written by assignments, or returned from functions. The index covers direct uses of class values. Tracking class values through arbitrary objects and collections requires additional analysis, as does resolving inherited methods.
-
-Caller entries use `Worker.run` for a static method and `Worker.prototype.run` for an instance method. Calls through arbitrary object properties or callbacks remain unresolved when the target cannot be established. The graph also reports imports that point outside the analyzed files.
+In `function withDefault(a, f = (x) => x + 1) { return f(a); }` the outer counts `a`, `f`, the default's `=`, and the whole arrow (its operator, parameter `x` and body), exactly as a `const f = (x) => x + 1;` in its body would, except for `const`.

@@ -8,6 +8,8 @@ import os from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {parse} from '../scripts/parser.mjs';
 import {analyzerFor} from '../scripts/analyzers/registry.mjs';
+import {prepare as prepareRust} from '../scripts/analyzers/rust/analyze-ast.mjs';
+import {prepare as prepareJavaScript} from '../scripts/analyzers/javascript/analyze-ast.mjs';
 import {aggregate} from '../scripts/aggregation.mjs';
 import {cognitive as rustCognitive} from '../scripts/analyzers/rust/cognitive.mjs';
 import {cognitive as jsCognitive} from '../scripts/analyzers/javascript/cognitive.mjs';
@@ -56,7 +58,8 @@ for (const [language, file, source, expected] of cases) {
       let analysis;
       try {
         assert.equal(parser.tree.rootNode.hasError, false);
-        const prepared = analyzerFor(language).prepare(parser.tree, source, fileId);
+        const prepare = language === 'rust' ? prepareRust : prepareJavaScript;
+        const prepared = prepare(parser.tree, source, fileId);
         const before = walk(prepared.tree);
         assert.deepEqual(prepared.diagnostics, []);
         assert.equal(prepared.functions.length, 1);

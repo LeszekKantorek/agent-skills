@@ -30,29 +30,30 @@ const manualCases = [
   {
     name: 'calculate', language: 'javascript',
     source: 'function calculate(price) {\n  const total = price + 2;\n  return send(total);\n}',
-    ops: ['const', '=', '+', 'return', 'call'], operands: ['total', 'price', '2', 'send', 'total'],
-    counts: {n1: 5, n2: 5, eta1: 5, eta2: 4}, volume: 10 * Math.log2(9), display: '31.70',
+    ops: ['const', '=', '+', 'return', 'call'], operands: ['price', 'total', 'price', '2', 'send', 'total'],
+    counts: {n1: 5, n2: 6, eta1: 5, eta2: 4}, volume: 11 * Math.log2(9), display: '34.87',
     callFragment: 'return send(total);',
   },
   {
     name: 'start', language: 'javascript',
     source: 'function start(ready) {\n  const check = () => {\n    if (!ready) return;\n    ping();\n  };\n  check();\n}',
-    ops: ['const', '=', '=>', 'if', '!', 'return', 'call', 'call'], operands: ['check', 'ready', 'ping', 'check'],
-    counts: {n1: 8, n2: 4, eta1: 7, eta2: 3}, volume: 12 * Math.log2(10), display: '39.86',
+    ops: ['const', '=', '=>', 'if', '!', 'return', 'call', 'call'], operands: ['ready', 'check', 'ready', 'ping', 'check'],
+    counts: {n1: 8, n2: 5, eta1: 7, eta2: 3}, volume: 13 * Math.log2(10), display: '43.19',
     callFragment: 'ping();',
   },
   {
     name: 'calculate', language: 'rust',
     source: 'fn calculate(price: i32) -> i32 {\n  let total = price + 2;\n  return send(total);\n}',
-    ops: ['let', '=', '+', 'return', 'call'], operands: ['total', 'price', '2', 'send', 'total'],
-    counts: {n1: 5, n2: 5, eta1: 5, eta2: 4}, volume: 10 * Math.log2(9), display: '31.70',
+    // The parameter type counts; the return type is outside the scope.
+    ops: ['let', '=', '+', 'return', 'call'], operands: ['price', 'i32', 'total', 'price', '2', 'send', 'total'],
+    counts: {n1: 5, n2: 7, eta1: 5, eta2: 5}, volume: 12 * Math.log2(10), display: '39.86',
     callFragment: 'return send(total);',
   },
   {
     name: 'start', language: 'rust',
     source: 'fn start(ready: bool) {\n  let check = || {\n    if !ready { return; }\n    ping();\n  };\n  check();\n}',
-    ops: ['let', '=', '=>', 'if', '!', 'return', 'call', 'call'], operands: ['check', 'ready', 'ping', 'check'],
-    counts: {n1: 8, n2: 4, eta1: 7, eta2: 3}, volume: 12 * Math.log2(10), display: '39.86',
+    ops: ['let', '=', '=>', 'if', '!', 'return', 'call', 'call'], operands: ['ready', 'bool', 'check', 'ready', 'ping', 'check'],
+    counts: {n1: 8, n2: 6, eta1: 7, eta2: 4}, volume: 14 * Math.log2(11), display: '48.43',
     callFragment: 'ping();',
   },
 ];
@@ -105,7 +106,7 @@ test('Rust and JavaScript share call, index and member operators without duplica
   }
 });
 
-test('JavaScript skips the outer method and default-parameter headers and includes nested headers', async () => {
+test('JavaScript counts outer parameters and nested headers but not the outer computed name', async () => {
   const source = 'const widget = { [outerKey()](p = outerDefault()) {\n'
     + '  const obj = { [innerKey()](p = innerDefault()) {\n'
     + '    const inner = (q = closureDefault()) => { function local(r = localDefault()){ return emit(r); } return local; };\n'
@@ -114,14 +115,61 @@ test('JavaScript skips the outer method and default-parameter headers and includ
   assert.deepEqual(report.diagnostics, []);
   assert.deepEqual(report.functions.map(fn => fn.name), [null]);
   const tally = keys(selected[0].halsteadOccurrences);
-  for (const name of ['innerKey', 'innerDefault', 'closureDefault', 'localDefault', 'emit', 'local', 'function', '=>']) {
+  for (const name of ['outerDefault', 'innerKey', 'innerDefault', 'closureDefault', 'localDefault', 'emit', 'local', 'function', '=>']) {
     assert.ok(tally.includes(name), name);
   }
+  // The computed name runs in the surrounding scope, outside every function.
   assert.ok(!tally.includes('outerKey'));
-  assert.ok(!tally.includes('outerDefault'));
   assert.equal(tally.filter(key => key === 'function').length, 2);
-  assert.equal(tally.filter(key => key === 'call').length, 5);
-  assert.equal(tally.filter(key => key === '=').length, 5);
+  assert.equal(tally.filter(key => key === 'call').length, 6);
+  assert.equal(tally.filter(key => key === '=').length, 6);
+});
+
+// A function in a default parameter belongs to the outer for both metrics.
+// withDefault and plain contain the same arrow, which contributes identically:
+//   operators =>, if, return, conditional, call, return (6);
+//   operands x, x, x, g, 1, 2, 0 (7).
+// withDefault adds the parameters a and f, the default's =, and return f(a):
+//   N1 = 1 + 6 + 2 = 9, N2 = 2 + 7 + 2 = 11,
+//   eta1 = 6 (=, =>, if, return, conditional, call), eta2 = 7 (a, f, x, g, 1, 2, 0).
+// plain has the same parameter a and only adds `const`: N1 = 10, eta1 = 7.
+test('JavaScript Halstead counts a function in a default parameter like one in the body', async () => {
+  const source = 'export function withDefault(a, f = (x) => { if (x) { return x ? g(1) : 2; } return 0; }) {\n'
+    + '  return f(a);\n}\n'
+    + 'export function plain(a) {\n'
+    + '  const f = (x) => { if (x) { return x ? g(1) : 2; } return 0; };\n'
+    + '  return f(a);\n}\n'
+    + 'function g(v) { return v; }\n';
+  const {report, selected, result} = await measure(source, 'javascript');
+  assert.deepEqual(report.diagnostics, []);
+  const [withDefault, plain] = report.functions;
+  assert.equal(withDefault.metrics.cognitive_complexity, 5);
+  assert.equal(plain.metrics.cognitive_complexity, 5);
+  assert.deepEqual(withDefault.halstead_counts, {n1: 9, n2: 11, eta1: 6, eta2: 7});
+  assert.equal(withDefault.metrics.halstead_volume, 20 * Math.log2(13));
+  assert.deepEqual(plain.halstead_counts, {n1: 10, n2: 11, eta1: 7, eta2: 7});
+  assert.equal(plain.metrics.halstead_volume, 21 * Math.log2(14));
+  const tallies = selected.slice(0, 2).map(record => keys(record.halsteadOccurrences));
+  const arrow = ['x', '=>', 'if', 'x', 'return', 'x', 'conditional', 'g', 'call', '1', '2', 'return', '0'];
+  assert.deepEqual(tallies[0], ['a', 'f', '=', ...arrow, 'return', 'f', 'call', 'a']);
+  assert.deepEqual(tallies[1], ['a', 'const', 'f', '=', ...arrow, 'return', 'f', 'call', 'a']);
+  const explain = markdown(report, selected, result, true);
+  const sections = explain.split(/^## /mu).slice(1);
+  for (const [index, record] of report.functions.entries()) {
+    const rows = sections[index].split(/\r?\n/u).map(explainRow).filter(Boolean);
+    const sum = rows.reduce((total, row) => total.map((value, i) => value + row.halstead[i]), [0, 0, 0, 0]);
+    const {n1, n2, eta1, eta2} = record.halstead_counts;
+    assert.deepEqual(sum, [n1, n2, eta1, eta2], record.name);
+  }
+  const header = sections[0].split(/\r?\n/u).map(explainRow).find(row => row?.fragment.startsWith('export function withDefault'));
+  assert.deepEqual(header, {fragment: header.fragment, cognitive: 5, halstead: [7, 9, 6, 7], error: undefined});
+});
+
+test('Rust Halstead counts outer parameters but not the outer name, keyword or return type', async () => {
+  const source = 'pub fn run(&self, count: u8) -> u8 { count }\nfn bare() -> u8 { 1 }';
+  const {report, selected} = await measure(source, 'rust');
+  assert.deepEqual(report.diagnostics, []);
+  assert.deepEqual(selected.map(record => keys(record.halsteadOccurrences)), [['self', 'count', 'u8', 'count'], ['1']]);
 });
 
 test('JavaScript distinguishes words by kind and exact source spelling', async () => {

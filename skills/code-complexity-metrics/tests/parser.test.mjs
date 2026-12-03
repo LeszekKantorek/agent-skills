@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parse } from '../scripts/parser.mjs';
-import { analyzerFor } from '../scripts/analyzers/registry.mjs';
+import { prepare as prepareJavaScript } from '../scripts/analyzers/javascript/analyze-ast.mjs';
+import { prepare as prepareRust } from '../scripts/analyzers/rust/analyze-ast.mjs';
 
 test('finds only outer functions and preserves anonymous names', async () => {
   for (const [language, source, names] of [
@@ -11,7 +12,8 @@ test('finds only outer functions and preserves anonymous names', async () => {
     const parsed = await parse(source, language);
     try {
       assert.equal(parsed.tree.rootNode.hasError, false);
-      const prepared = analyzerFor(language).prepare(parsed.tree, source, 'fixture');
+      const prepare = language === 'rust' ? prepareRust : prepareJavaScript;
+      const prepared = prepare(parsed.tree, source, 'fixture');
       assert.deepEqual(prepared.functions.map(fn => fn.name), names);
       assert.deepEqual(prepared.diagnostics, []);
     } finally { parsed.dispose(); }

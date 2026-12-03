@@ -7,4 +7,4 @@ export function analyze(parsedTree, source, fileId) {
  prepared.halsteadOccurrences = halstead(prepared, source);
  return prepared;
 }
-export const javascriptAnalyzer = Object.freeze({prepare, analyze});
+export const javascriptAnalyzer = Object.freeze({analyze});
