@@ -63,7 +63,7 @@ for (const [label, sample] of [['JavaScript', javascript], ['Rust syntax error i
     assert.equal(bad.halstead_counts, null);
 
     const csv = run('--format', 'csv');
-    const rows = csv.stdout.trimEnd().split('\n').slice(5).map(line => line.split(','));
+    const rows = csv.stdout.trimEnd().split('\n').slice(4).map(line => line.split(','));
     assert.deepEqual(rows.map(row => row.slice(3, 5)), [[String(good.metrics.cognitive_complexity), good.metrics.halstead_volume.toFixed(2)], ['', '']]);
 
     const table = run('--format', 'markdown').stdout;

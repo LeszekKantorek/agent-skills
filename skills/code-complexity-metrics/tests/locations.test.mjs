@@ -160,7 +160,7 @@ test('quoted method and anonymous callback use one location across formats and f
     const decode = text => text.replace(/\\([\\`*_\[\]()|!~#])/g, '$1').replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&');
     const rows = md.stdout.split('\n').filter(line => line.startsWith('| ') && !line.includes('---')).slice(1).map(line => line.split('|').slice(1,3).map(cell => decode(cell.trim())));
     assert.deepEqual(rows, expected);
-    const csvRows = csv.stdout.trimEnd().split('\n').slice(5);
+    const csvRows = csv.stdout.trimEnd().split('\n').slice(4);
     const scores = '0,0.00,None';
     assert.deepEqual(csvRows, expected.map(([name, location]) => `${name},${location},1,${scores}`));
     const headings = [...explain.stdout.matchAll(/^## (.*?) — (.*?)$/gm)].map(match => match.slice(1).map(decode));

@@ -169,3 +169,64 @@ test('--path . names the working directory as . in its read error', withDirector
   assert.equal(result.stdout, '');
   assert.equal(result.stderr, '.: read-error: Input is not a regular file\n');
 }));
+
+// Skipped directories: a ** does not descend into dependencies and build output.
+async function layout(files, body) {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'skip-dirs-'));
+  try {
+    for (const file of files) { await mkdir(path.dirname(path.join(root, file)), {recursive: true}); await writeFile(path.join(root, file), ''); }
+    await body(root, async (...patterns) => (await inputFiles(patterns, root)).map(f => path.relative(root, f).replaceAll('\\', '/')));
+  } finally { await rm(root, {recursive: true, force: true}); }
+}
+test('** skips node_modules and .git at any depth', () => layout(
+  ['a.js', 'node_modules/x.js', 'node_modules/p/y.js', 'src/b.js', 'src/node_modules/z.js', 'src/deep/node_modules/q/w.js', '.git/hooks/h.js', 'src/.git/g.js'],
+  async (root, select) => {
+    assert.deepEqual(await select('**/*.js'), ['a.js', 'src/b.js']);
+    assert.deepEqual(await select('src/**/*.js'), ['src/b.js']);
+  }));
+test('a literal segment, a star segment or a plain path still reach a skipped directory', () => layout(
+  ['a.js', 'node_modules/a/b.js', 'node_modules/a/c/d.js', 'node_modules/a/node_modules/e.js', 'node_modules/x.js', 'src/node_modules/z.js', 'build/m.js'],
+  async (root, select) => {
+    assert.deepEqual(await select('node_modules/a/**/*.js'), ['node_modules/a/b.js', 'node_modules/a/c/d.js']);
+    assert.deepEqual(await select('node_modules/a/b.js'), ['node_modules/a/b.js']);
+    assert.deepEqual(await select('node_modules/*.js'), ['node_modules/x.js']);
+    assert.deepEqual(await select('*/x.js'), ['node_modules/x.js']);
+    assert.deepEqual(await select('src/node_modules/*.js'), ['src/node_modules/z.js']);
+    assert.deepEqual(await select('**/node_modules/*.js'), ['node_modules/x.js', 'src/node_modules/z.js']);
+    assert.deepEqual(await select('build/m.js'), ['build/m.js']);
+  }));
+test('target is skipped only next to Cargo.toml', () => layout(
+  ['rust/Cargo.toml', 'rust/src/lib.rs', 'rust/target/gen.rs', 'rust/target/debug/build.rs', 'plain/src/lib.rs', 'plain/target/gen.rs', 'js/package.json', 'js/target/t.rs'],
+  async (root, select) => {
+    assert.deepEqual(await select('**/*.rs'), ['js/target/t.rs', 'plain/src/lib.rs', 'plain/target/gen.rs', 'rust/src/lib.rs']);
+    assert.deepEqual(await select('rust/target/**/*.rs'), ['rust/target/debug/build.rs', 'rust/target/gen.rs']);
+  }));
+test('dist and build are skipped only next to package.json', () => layout(
+  ['web/package.json', 'web/src/a.js', 'web/dist/bundle.js', 'web/build/out.js', 'web/dist/deep/more.js',
+   'loose/src/a.js', 'loose/dist/bundle.js', 'loose/build/out.js', 'rs/Cargo.toml', 'rs/dist/d.js', 'rs/build/b.js'],
+  async (root, select) => {
+    assert.deepEqual(await select('**/*.js'), ['loose/build/out.js', 'loose/dist/bundle.js', 'loose/src/a.js', 'rs/build/b.js', 'rs/dist/d.js', 'web/src/a.js']);
+    assert.deepEqual(await select('web/dist/**/*.js'), ['web/dist/bundle.js', 'web/dist/deep/more.js']);
+    assert.deepEqual(await select('web/build/out.js'), ['web/build/out.js']);
+  }));
+test('a skipped directory neither counts as a file nor hides sibling directories', () => layout(
+  ['package.json', 'a/node_modules/x.js', 'b/c.js', 'dist/d.js', 'src/e.js'],
+  async (root, select) => {
+    assert.deepEqual(await select('**/*.js'), ['b/c.js', 'src/e.js']);
+    assert.deepEqual(await select('**'), ['b/c.js', 'package.json', 'src/e.js']);
+  }));
+test('the CLI measures only files outside skipped directories for a ** path', withDirectory(async dir => {
+  for (const file of ['a.js', 'node_modules/p/dep.js', 'src/b.js']) { await mkdir(path.dirname(path.join(dir, file)), {recursive: true}); await writeFile(path.join(dir, file), 'function f() {}'); }
+  const report = JSON.parse(run(dir, '--path', '**/*.js').stdout);
+  assert.deepEqual(report.files.map(f => f.path), ['a.js', 'src/b.js']);
+  assert.equal(report.summary.files, 2);
+  const inside = JSON.parse(run(dir, '--path', 'node_modules/p/**/*.js').stdout);
+  assert.deepEqual(inside.files.map(f => f.path), ['node_modules/p/dep.js']);
+  const plain = JSON.parse(run(dir, '--path', 'node_modules/p/dep.js').stdout);
+  assert.deepEqual(plain.files.map(f => f.path), ['node_modules/p/dep.js']);
+}));
+test('the report format reference describes the skipped directories', async () => {
+  const text = await readFile(path.join(fileURLToPath(new URL('..', import.meta.url)), 'references', 'report-format.md'), 'utf8');
+  for (const expected of ['`node_modules`', '`.git`', '`target` next to a `Cargo.toml`', '`dist` or `build` next to a `package.json`', 'node_modules/a/**/*.js']) assert.ok(text.includes(expected), expected);
+  assert.doesNotMatch(text, /rules[ _]version/i);
+});

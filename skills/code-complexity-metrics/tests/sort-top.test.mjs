@@ -5,7 +5,6 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {rm, mkdtemp, mkdir, writeFile, readFile} from 'node:fs/promises';
 import os from 'node:os';
-import {rulesVersion} from '../scripts/rules-version.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const cli = path.join(root, 'scripts', 'measure.mjs');
@@ -60,6 +59,7 @@ const withProject = body => async () => {
   const dir = await project();
   try { await body(dir); } finally { await rm(dir, {recursive: true, force: true}); }
 };
+const removedKey = ['rules', 'version'].join('_');
 const js = ['--path', '0bad.js', '--path', 'a.js'];
 test('without --sort the order is the file order', withProject(dir => {
   agree(dir, all, ...js);
@@ -146,11 +146,11 @@ test('--sort and --top apply to --output files and to --explain sections', withP
   assert.match(explain, /## high — [^\n]+\nCognitive: 6\n/);
   assert.match(explain, /## mid — [^\n]+\nCognitive: 1\n/);
 }));
-test('every format states the version and the rules version of the code', withProject(dir => {
-  assert.equal(json(dir, ...js).rules_version, rulesVersion);
-  assert.deepEqual(Object.keys(json(dir, ...js)).slice(0, 3), ['version', 'rules_version', 'summary']);
-  assert.match(output(dir, ...js, '--format', 'markdown'), new RegExp(`^Rules version: ${rulesVersion.replaceAll('.', '\\.')}$`, 'm'));
-  assert.match(output(dir, ...js, '--format', 'csv'), new RegExp(`^# Rules version: ${rulesVersion.replaceAll('.', '\\.')}$`, 'm'));
-  assert.match(output(dir, ...js, '--explain'), new RegExp(`^Rules version: ${rulesVersion.replaceAll('.', '\\.')}$`, 'm'));
-  assert.match(output(dir, ...js, '--explain'), /^Version: \S+\n\nRules version: /m);
+test('every format states the version of the code and no rules version', withProject(dir => {
+  assert.equal(removedKey in json(dir, ...js), false);
+  assert.deepEqual(Object.keys(json(dir, ...js)).slice(0, 2), ['version', 'summary']);
+  for (const args of [['--format', 'markdown'], ['--format', 'csv'], ['--explain']]) assert.doesNotMatch(output(dir, ...js, ...args), /rules version/i);
+  assert.match(output(dir, ...js, '--format', 'markdown'), /^Version: \S+$/m);
+  assert.match(output(dir, ...js, '--format', 'csv'), /^# Version: \S+$/m);
+  assert.match(output(dir, ...js, '--explain'), /^Version: \S+$/m);
 }));

@@ -4,10 +4,20 @@ on:
   push:
     paths:
       - 'skills/code-complexity-metrics/**'
+      - 'skills/**'
+      - 'plugin.json'
+      - 'README.md'
+      - '.claude-plugin/**'
+      - '.agents/**'
       - '.github/workflows/code-complexity-metrics.yml'
   pull_request:
     paths:
       - 'skills/code-complexity-metrics/**'
+      - 'skills/**'
+      - 'plugin.json'
+      - 'README.md'
+      - '.claude-plugin/**'
+      - '.agents/**'
       - '.github/workflows/code-complexity-metrics.yml'
 
 permissions:

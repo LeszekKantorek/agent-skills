@@ -35,6 +35,12 @@ Options:
   --help, -h             Print this help to standard output and exit 0, even
                          when other arguments are present.
 
+Skipped directories:
+  A ** does not descend into node_modules or .git, into target next to a
+  Cargo.toml, or into dist or build next to a package.json. A literal or
+  star segment and a plain path still reach them: node_modules/a/**/*.js
+  and node_modules/a/b.js work.
+
 Patterns (--filter, --exclude):
   A name splits into segments at :: and . (not inside <...>, (...) or [...]).
   A pattern matches when its segments equal a contiguous run of the name's
@@ -53,7 +59,7 @@ Output formats:
             its End Line.
   Markdown, csv and --explain begin with the same summary line (files,
   functions presented of found, function discovery, analysis errors).
-  Every format shows the version and the rules version. Functions are in file
+  Every format shows the version. Functions are in file
   order unless --sort is given; --sort and --top apply to every format and to
   --explain. Diagnostics are not affected by --filter, --exclude, --sort or
   --top.

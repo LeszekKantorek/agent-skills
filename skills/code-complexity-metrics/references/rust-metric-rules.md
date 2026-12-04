@@ -1,7 +1,5 @@
 # Rust metric rules
 
-Rules version: **3.7**.
-
 The [generic metric rules](generic-metric-rules.md) define Cognitive scoring and function ownership. Apply the [recursive composition rules](generic-metric-rules.md#recursive-composition) at every nesting level.
 
 The Rust analyzer copies the parser tree, including node types, child roles, relevant tokens, and source locations. It recovers recognized macro arguments before assigning local contributions to `score.cognitive`. Shared aggregation sums them by owner. [Shared analysis contract](generic-metric-rules.md#analysis-structure-and-responsibilities)

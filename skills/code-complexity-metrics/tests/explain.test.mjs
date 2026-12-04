@@ -5,7 +5,6 @@ import path from 'node:path';
 import os from 'node:os';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {rulesVersion} from '../scripts/rules-version.mjs';
 import {explainRow} from './explain-rows.mjs';
 
 const cli=fileURLToPath(new URL('../scripts/measure.mjs',import.meta.url));
@@ -80,8 +79,6 @@ test('empty explain prints only the report header and metadata', () => {
     'Files: 0 · Functions: 0 · Function discovery: complete · Analysis errors: no',
     '',
     `Version: ${version}`,
-    '',
-    `Rules version: ${rulesVersion}`,
     '',
     '',
   ].join('\n'));

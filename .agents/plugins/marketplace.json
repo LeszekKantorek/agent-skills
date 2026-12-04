@@ -1,6 +1,6 @@
 {
   "name": "agent-skills",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "lastUpdated": "2026-12-04",
   "interface": {
     "displayName": "Agent Skills"
@@ -8,7 +8,7 @@
   "plugins": [
     {
       "name": "agent-skills",
-      "version": "2.1.0",
+      "version": "2.2.0",
       "lastUpdated": "2026-12-04",
       "description": "Create concise, executable agent skills and measure the complexity of Rust and JavaScript functions.",
       "source": {

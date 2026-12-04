@@ -1,6 +1,5 @@
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
-import { rulesVersion } from './rules-version.mjs';
 import { compare } from './compare.mjs';
 
 const applicationVersion = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
@@ -251,7 +250,6 @@ export function makeReport(aggregate, filter, exclude, {sort, top} = {}) {
   return {
     report: {
       version: applicationVersion,
-      rules_version: rulesVersion,
       summary: {
         files: aggregate.files.length,
         functions_found: ordered.length,
@@ -312,7 +310,7 @@ function summaryLine({summary}) {
 
 // The summary line followed by the version lines: the header of every text format.
 const summaryLines = (report, encode = String) =>
-  [summaryLine(report), `Version: ${encode(report.version)}`, `Rules version: ${report.rules_version}`];
+  [summaryLine(report), `Version: ${encode(report.version)}`];
 export function diagnosticText(report) {
   return report.diagnostics.map(diagnostic => escapeControls(
     `${diagnostic.location}: ${errorText(diagnostic)}${diagnostic.name === null ? '' : ` (${diagnostic.name})`}`)).join('\n');

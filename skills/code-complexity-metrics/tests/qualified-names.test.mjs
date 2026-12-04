@@ -257,7 +257,7 @@ test('Rust lifetimes inside brackets do not open quoted text, in names or patter
 // Every function name in each output format of one file, as a reader copies it.
 async function copiedNames(dir) {
   const json = names(dir, '--path', 'a.js');
-  const csv = run(dir, '--path', 'a.js', '--format', 'csv').stdout.trimEnd().split('\n').slice(5)
+  const csv = run(dir, '--path', 'a.js', '--format', 'csv').stdout.trimEnd().split('\n').slice(4)
     .map(line => line.startsWith('"') ? line.slice(1, line.indexOf('",')).replaceAll('""', '"') : line.split(',')[0]);
   const markdown = run(dir, '--path', 'a.js', '--format', 'markdown').stdout.split('\n')
     .filter(line => line.startsWith('| o.')).map(line => line.split(' | ')[0].slice(2));

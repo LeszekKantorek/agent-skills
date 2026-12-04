@@ -2,7 +2,7 @@
 name: code-complexity-metrics
 description: Measure and explain Cognitive Complexity and Halstead Volume of Rust and JavaScript functions with a bundled offline analyzer. Use when the user asks for code complexity, complexity hotspots, an explanation of a function's score, or a complexity comparison between revisions of Rust or JavaScript code. Not for TypeScript, other languages, or runtime performance.
 metadata:
-  version: "2.1.0"
+  version: "2.2.0"
 ---
 
 # Code Complexity Metrics
@@ -22,8 +22,6 @@ Find the functions whose control flow or size makes them hard to read, and expla
 * **Halstead Volume** measures the number and variety of operators and operands in the parameters and body. It flags a large implementation with simple control flow.
 
 The [generic metric rules](references/generic-metric-rules.md) define both metrics. The [Rust](references/rust-metric-rules.md) and [JavaScript](references/javascript-metric-rules.md) rules map them to syntax. Read them when a score is unclear.
-
-Rules version: **3.7**. Reports state the application version and the rules version.
 
 ## Measure
 

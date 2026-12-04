@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "agent-skills",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "Create concise, executable agent skills and measure the complexity of Rust and JavaScript functions.",
   "author": {
     "name": "Leszek Kantorek",

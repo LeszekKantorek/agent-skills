@@ -1,7 +1,5 @@
 # Generic metric rules
 
-Rules version: **3.7**.
-
 The shared rules and the relevant language document form one scoring profile:
 
 * [Rust metric rules](rust-metric-rules.md).
@@ -9,7 +7,7 @@ The shared rules and the relevant language document form one scoring profile:
 
 * This profile defines scoring and test expectations. Derive combinations of recognized constructs using the recursive composition rules below.
 * Measurements use written syntax.
-* Rules are versioned independently of the parser. Parser updates do not change the scoring rules.
+* Parser updates do not change the scoring rules.
 * An **outer** is a function without an enclosing function. Only outers receive report records and contribute to reported function counts.
 * Module-level functions, methods, anonymous functions, and closures outside another function can be outers. Visibility and exports do not determine ownership.
 * A **nested function** is defined inside another function. Its code belongs to its enclosing outer, including through several nesting levels.

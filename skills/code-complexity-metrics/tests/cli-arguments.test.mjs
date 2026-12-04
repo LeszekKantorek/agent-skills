@@ -5,7 +5,6 @@ import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 import os from 'node:os';
-import {rulesVersion} from '../scripts/rules-version.mjs';
 
 const cli = fileURLToPath(new URL('../scripts/measure.mjs', import.meta.url));
 const run = (cwd, ...args) => spawnSync(process.execPath, [cli, ...args], {cwd, encoding: 'utf8'});
@@ -45,11 +44,15 @@ test('the help lists every option, the pattern syntax, the output formats and th
     assert.match(stdout, /cognitive or halstead/);
     assert.match(stdout, /Default: file order/);
     assert.match(stdout, /positive\s+integer/);
+    assert.match(stdout, /^Skipped directories:$/m);
+    assert.match(stdout, /node_modules or \.git/);
+    assert.match(stdout, /target next to a\s+Cargo\.toml/);
+    assert.match(stdout, /dist or build next to a package\.json/);
+    assert.doesNotMatch(stdout, /rules version/i);
     assert.match(stdout, /^Patterns \(--filter, --exclude\):$/m);
     assert.match(stdout, /Separate alternatives with \|/);
     assert.match(stdout, /^Output formats:$/m);
     assert.match(stdout, /^Exit codes:\n {2}0 {2}Success.*\n {2}1 {2}/m);
-    assert.match(stdout, /rules version/);
     for (const line of stdout.split('\n')) assert.ok(line.length <= 80, line);
   } finally { await rm(dir, {recursive: true, force: true}); }
 });
@@ -141,7 +144,7 @@ test('empty input and malformed arguments use expected exit codes',()=>{
  const empty=run(os.tmpdir());assert.equal(empty.status,0);assert.deepEqual(JSON.parse(empty.stdout).summary,{files:0,functions_found:0,functions_selected:0,functions_presented:0,function_discovery_complete:true,has_errors:false});
  const csv=run(os.tmpdir(),'--format','csv');
  assert.equal(csv.status,0,csv.stderr);
- assert.deepEqual(csv.stdout.split('\n').slice(1),['# Files: 0 · Functions: 0 · Function discovery: complete · Analysis errors: no',`# Version: ${version}`,`# Rules version: ${rulesVersion}`,'Name,Location,End Line,Cognitive,Halstead Volume,Error','']);
+ assert.deepEqual(csv.stdout.split('\n').slice(1),['# Files: 0 · Functions: 0 · Function discovery: complete · Analysis errors: no',`# Version: ${version}`,'Name,Location,End Line,Cognitive,Halstead Volume,Error','']);
  const md=run(os.tmpdir(),'--format','markdown');
  assert.equal(md.status,0,md.stderr);
  assert.match(md.stdout,/^Files: 0 · Functions: 0 · Function discovery: complete · Analysis errors: no$/m);

@@ -10,7 +10,7 @@
       "name": "agent-skills",
       "source": "./",
       "description": "Create concise, executable agent skills and measure the complexity of Rust and JavaScript functions.",
-      "version": "2.1.0",
+      "version": "2.2.0",
       "author": {
         "name": "Leszek Kantorek",
         "url": "https://github.com/LeszekKantorek"

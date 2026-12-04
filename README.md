@@ -1,6 +1,6 @@
 # agent-skills
 
-Version: 2.1.0
+Version: 2.2.0
 
 Skills for AI agents to create concise, reusable procedures with clear decisions and verifiable results, and to measure the complexity of Rust and JavaScript functions.
 

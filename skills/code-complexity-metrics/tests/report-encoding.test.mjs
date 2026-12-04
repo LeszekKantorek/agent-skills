@@ -66,13 +66,13 @@ test('every format encodes the same raw values once for its own syntax', () => {
   const md = markdown(prepared.report, prepared.presented, aggregate);
   // A control character would break the row or heading: Markdown writes numeric references instead.
   assert.doesNotMatch(md.replace(/\n/g, ''), controlCharacters);
-  const cells = mdCells(md.split('\n')[10]);
+  const cells = mdCells(md.split('\n')[8]);
   assert.deepEqual(cells.slice(0, 2), [expectedName, json.functions[0].location]);
   const records = csvRecords(csv(prepared.report));
-  assert.equal(records.length, 6);
-  assert.deepEqual(records[4], ['Name', 'Location', 'End Line', 'Cognitive', 'Halstead Volume', 'Error']);
+  assert.equal(records.length, 5);
+  assert.deepEqual(records[3], ['Name', 'Location', 'End Line', 'Cognitive', 'Halstead Volume', 'Error']);
   // CSV is RFC 4180: the name has quotes, commas and line breaks and still parses back to itself.
-  assert.deepEqual(records[5].slice(0, 3), [expectedName, json.functions[0].location, '3']);
+  assert.deepEqual(records[4].slice(0, 3), [expectedName, json.functions[0].location, '3']);
   const explain = markdown(prepared.report, prepared.presented, aggregate, true);
   const header = explain.split('\n').find(line => line.startsWith('## '));
   const [name, location] = header.slice(3).split(' — ');
@@ -98,7 +98,7 @@ test('every format encodes the same raw values once for its own syntax', () => {
 test('Markdown preserves empty, whitespace, literal entities, and backslashes next to pipes', () => {
   for (const name of ['', ' ', '  ', ' &#32; ', '\u00a0\u2002 a\u202fb \u2002\u202f', '\u00a0\u2002\u202f', String.raw`\|`, String.raw`\\|tail`, String.raw`a|\|b`]) {
     const aggregate = fixture(name); const result = makeReport(aggregate);
-    const line = markdown(result.report, result.presented, aggregate).split('\n')[10];
+    const line = markdown(result.report, result.presented, aggregate).split('\n')[8];
     assert.equal(mdCells(line)[0], name);
   }
 });
@@ -170,11 +170,11 @@ test('control characters stay raw in JSON and CSV, become references in Markdown
   assert.doesNotMatch(json(report).replaceAll('\n', ''), controlCharacters);
   assert.deepEqual(JSON.parse(json(report)), JSON.parse(JSON.stringify(report)));
   // CSV: a quoted field keeps its line breaks, and the record parses back to the raw name.
-  assert.equal(csvRecords(csv(report))[5][0], controls);
+  assert.equal(csvRecords(csv(report))[4][0], controls);
   // Markdown: no raw control character is left in a row or a list item.
   const md = markdown(report, presented, input);
   assert.doesNotMatch(md.replaceAll('\n', ''), controlCharacters);
-  assert.equal(mdCells(md.split('\n')[10])[0], controls);
+  assert.equal(mdCells(md.split('\n')[8])[0], controls);
   const explain = markdown(report, presented, input, true);
   assert.doesNotMatch(explain.replace(/[\r\n]/g, ''), /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/);
   const item = explain.split('\n').find(line => line.startsWith('- ') && line.includes('fatal'));
@@ -199,7 +199,7 @@ test('Markdown and explain put the sole application version on its own line', ()
   const input = fixture('simple');
   // A source literal mentioning a version is content, not report metadata.
   const source = input.sources.get(input.functions[0].fileId);
-  const replacement = 'return \"Rules version: 2.0\";';
+  const replacement = 'return \"Version: 2.0\";';
   source.source = source.source.replace('return 1;', replacement);
   const delta = replacement.length - 'return 1;'.length;
   input.functions[0].rootRange.endIndex += delta;
@@ -208,10 +208,10 @@ test('Markdown and explain put the sole application version on its own line', ()
   const {report, presented} = makeReport(input);
   for (const explain of [false, true]) {
     const output = markdown(report, presented, input, explain);
-    if (explain) assert.ok(output.includes('Rules version: 2.0'));
+    if (explain) assert.ok(output.includes('Version: 2.0'));
     const metadata = output.split(/\n(?=## |\| Name |### )/)[0];
     const versionLines = metadata.split('\n').filter(line => /version\s*:/i.test(line));
-    assert.deepEqual(versionLines, [`Version: ${report.version}`, `Rules version: ${report.rules_version}`]);
+    assert.deepEqual(versionLines, [`Version: ${report.version}`]);
   }
 });
 
@@ -305,8 +305,8 @@ test('CSV rows align with the header and agree with JSON, including a failed fun
   const csv = run(dir, '--path', 'a.js', '--format', 'csv');
   assert.equal(csv.status, 1);
   const records = rawCsvRecords(csv.stdout);
-  assert.deepEqual(records.slice(0, 4).map(record => record.length), [1, 1, 1, 1]);
-  const [header, ...rows] = records.slice(4);
+  assert.deepEqual(records.slice(0, 3).map(record => record.length), [1, 1, 1]);
+  const [header, ...rows] = records.slice(3);
   assert.deepEqual(header, ['Name', 'Location', 'End Line', 'Cognitive', 'Halstead Volume', 'Error']);
   assert.equal(rows.length, json.functions.length);
   for (const [index, row] of rows.entries()) {
@@ -330,7 +330,7 @@ test('names with delimiters and control characters are safe in every format, and
   assert.deepEqual(json, [`o.['a|b,"c"']`, "o.['two\nlines']", "o.['esc\x1b[31m']", "o.['tab\there']"]);
   // CSV: quoted per RFC 4180 and equal to the raw name once parsed.
   const csv = run(dir, '--path', 'a.js', '--format', 'csv').stdout;
-  const records = rawCsvRecords(csv).slice(5);
+  const records = rawCsvRecords(csv).slice(4);
   assert.deepEqual(records.map(record => record[0]), json);
   assert.ok(records.every(record => record.length === 6));
   // Markdown: one line per function, a pipe cannot end its cell, and no control character is left.
@@ -372,7 +372,7 @@ test('CSV quotes name and location delimiters with the metric columns', async ()
     await writeFile(path.join(dir, 'a,b.js'), source);
     const result = run(dir, '--path', 'a,b.js', '--format', 'csv');
     assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(result.stdout.split('\n').slice(4), [
+    assert.deepEqual(result.stdout.split('\n').slice(3), [
       'Name,Location,End Line,Cognitive,Halstead Volume,Error',
       `"o.['save,x']","a,b.js:1:12",1,0,0.00,None`,
       '',

@@ -43,6 +43,13 @@ function prepareGlob(pattern, cwd, recordError) {
   return {root, parts, syntaxParts, expressions, absolute};
 }
 
+// Directories that hold dependencies or build output, not the project's own code.
+// A ** does not descend into them; `target`, `dist` and `build` only when the manifest of their
+// ecosystem is next to them. A literal or star segment and a plain path still reach them.
+const alwaysSkipped = new Set(['node_modules', '.git']);
+const skippedNextTo = new Map([['target', 'Cargo.toml'], ['dist', 'package.json'], ['build', 'package.json']]);
+const skippedByDoubleStar = (name, siblings) => alwaysSkipped.has(name) || (skippedNextTo.has(name) && siblings.some(entry => entry.name === skippedNextTo.get(name)));
+
 async function traverseGlob(prepared, files, recordError) {
   const {root, parts, syntaxParts, expressions, absolute} = prepared;
   const recordWalkError = (file, error) => {
@@ -68,7 +75,7 @@ async function traverseGlob(prepared, files, recordError) {
         if (entry.isSymbolicLink()) {
           try { directory = (await stat(child)).isDirectory(); } catch (e) { recordWalkError(child, e); continue; }
         }
-        if (directory) await walk(child, index, next);
+        if (directory) { if (!skippedByDoubleStar(entry.name, entries)) await walk(child, index, next); }
         else if (index === parts.length - 1) await walk(child, index + 1, next);
       }
     } else if (expressions[index]) {

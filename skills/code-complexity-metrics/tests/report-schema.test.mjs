@@ -6,14 +6,14 @@ import os from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
-import {rulesVersion} from '../scripts/rules-version.mjs';
 import {valid, schema, schemaAt} from './schema-validator.mjs';
 
+// The key of the removed second version, spelled in parts so that no source line names it.
+const removedKey = ['rules', 'version'].join('_');
 const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
 const lock = JSON.parse(await readFile(new URL('../package-lock.json', import.meta.url), 'utf8'));
 const complete = {
   version: pkg.version,
-  rules_version: rulesVersion,
   summary: {files: 1, functions_found: 1, functions_selected: 1, functions_presented: 1, function_discovery_complete: true,
     has_errors: false},
   files: [{path: 'x.js', analyzed: true, function_discovery_complete: true}],
@@ -47,7 +47,7 @@ test('schema closes all report objects and validates required fields and types',
     const copy = structuredClone(complete); let parent = copy; for (const part of parts) parent = parent[part]; parent.extra = true;
     assert.equal(valid(schema, copy), false, `extra ${parts.join('.')}`);
   }
-  check(schema, complete, []); assert.equal(count, 32);
+  check(schema, complete, []); assert.equal(count, 31);
   // A function location is file:line:column; a path may hold colons, so the two numbers are read from the right.
   for (const location of [':1:1', 'x:0:1', 'x:1:0', 'x:1:-1', 'x:1:null', 'x', 'x:1', 'x:1:1\n', 'x:1:1\r', 'x:1:1\u2028', 'x:1:1\u2029']) { const r = structuredClone(complete); r.functions[0].location = location; assert.equal(valid(schema, r), false, location); }
   for (const location of ['x:1:1', 'C:/a:b.js:3:9', 'x\ny:1:1', String.raw`C:\a\b.js:1:1`]) { const r = structuredClone(complete); r.functions[0].location = location; assert.ok(valid(schema, r), location); }
@@ -70,7 +70,7 @@ test('schema closes all report objects and validates required fields and types',
   }
   for (const code of ['x', 'read-error', 'javascript-parse-error', 'rust-unsupported-macro-arguments']) { const r = structuredClone(complete); r.diagnostics[0].code = code; assert.ok(valid(schema, r), code); }
   { const r = structuredClone(complete); r.files[0].fileId = '/x.js'; r.files[0].functionDiscoveryComplete = true; assert.equal(valid(schema, r), false, 'internal camelCase names are not part of the report'); }
-  for (const mutate of [r => { r.version = ''; }, r => { r.rules_version = '3.3'; }, r => { delete r.rules_version; }, r => { delete r.summary.functions_selected; }, r => { r.summary.functions_selected = -1; }, r => { r.summary.files = -1; }, r => { r.functions[0].metrics.cognitive_complexity = -1; }, r => { r.functions[0].metrics.halstead_volume = -1; }, r => { r.functions[0].halstead_counts.n1 = 0.5; }, r => { r.functions[0].metrics.statement_count = 1; }, r => { r.functions[0].metrics.cyclomatic_complexity = 1; }, r => { r.functions[0].metrics.fan_in = 1; }, r => { r.functions[0].call_graph = {}; }]) { const r = structuredClone(complete); mutate(r); assert.equal(valid(schema, r), false); }
+  for (const mutate of [r => { r.version = ''; }, r => { r[removedKey] = '3.7'; }, r => { delete r.summary.functions_selected; }, r => { r.summary.functions_selected = -1; }, r => { r.summary.files = -1; }, r => { r.functions[0].metrics.cognitive_complexity = -1; }, r => { r.functions[0].metrics.halstead_volume = -1; }, r => { r.functions[0].halstead_counts.n1 = 0.5; }, r => { r.functions[0].metrics.statement_count = 1; }, r => { r.functions[0].metrics.cyclomatic_complexity = 1; }, r => { r.functions[0].metrics.fan_in = 1; }, r => { r.functions[0].call_graph = {}; }]) { const r = structuredClone(complete); mutate(r); assert.equal(valid(schema, r), false); }
 });
 test('CLI uses module package version in all formats independently of cwd', async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'schema7-'));
@@ -90,7 +90,7 @@ test('CLI uses module package version in all formats independently of cwd', asyn
       const prefix = args.includes('csv') ? '# ' : '';
       const versionLine = `${prefix}Version: ${pkg.version}`;
       assert.deepEqual(result.stdout.split('\n').filter(line => /^(?:# )?Version: /.test(line)), [versionLine]);
-      assert.deepEqual(result.stdout.split('\n').filter(line => /^(?:# )?Rules version: /.test(line)), [`${prefix}Rules version: ${rulesVersion}`]);
+      assert.deepEqual(result.stdout.split('\n').filter(line => /^(?:# )?rules\sversion: /i.test(line)), []);
       assert.ok(!result.stdout.includes('9.8.7'));
     }
   } finally { await rm(dir, { recursive: true, force: true }); }
@@ -108,15 +108,15 @@ test('all formats read a changed version from an isolated package', async () => 
     const cli = path.join(copy, 'scripts', 'measure.mjs');
     const run = args => { const result = spawnSync(process.execPath, [cli, '--path', 'good.js', ...args], { cwd, encoding: 'utf8' }); assert.equal(result.status, 0, result.stderr); return result.stdout; };
     const report = JSON.parse(run([])); assert.equal(valid(schema, report), false); assert.equal(report.version, '7.11.13');
-    assert.deepEqual(Object.keys(report), ['version', 'rules_version', 'summary', 'files', 'functions', 'diagnostics']);
+    assert.deepEqual(Object.keys(report), ['version', 'summary', 'files', 'functions', 'diagnostics']);
     const compact = 'Files: 1 · Functions: 1 · Function discovery: complete · Analysis errors: no';
     for (const args of [['--format', 'markdown'], ['--explain']]) {
       const lines = run(args).split('\n');
       const metadata = compact;
-      assert.deepEqual(lines.slice(0, 8), ['# Code Complexity Metrics', '', metadata, '', 'Version: 7.11.13', '', `Rules version: ${rulesVersion}`, '']);
+      assert.deepEqual(lines.slice(0, 6), ['# Code Complexity Metrics', '', metadata, '', 'Version: 7.11.13', '']);
     }
     const lines = run(['--format', 'csv']).split('\n');
-    assert.deepEqual(lines.slice(0, 5), ['# Code Complexity Metrics', `# ${compact}`, '# Version: 7.11.13', `# Rules version: ${rulesVersion}`, 'Name,Location,End Line,Cognitive,Halstead Volume,Error']);
+    assert.deepEqual(lines.slice(0, 4), ['# Code Complexity Metrics', `# ${compact}`, '# Version: 7.11.13', 'Name,Location,End Line,Cognitive,Halstead Volume,Error']);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
@@ -162,7 +162,7 @@ test('every real report is snake_case throughout and valid against the schema', 
     const report = JSON.parse(result.stdout);
     assert.ok(valid(schema, report), name);
     for (const [key, trail] of keysOf(report)) assert.match(key, snakeCase, `${name}: ${trail}`);
-    assert.deepEqual(Object.keys(report), ['version', 'rules_version', 'summary', 'files', 'functions', 'diagnostics'], name);
+    assert.deepEqual(Object.keys(report), ['version', 'summary', 'files', 'functions', 'diagnostics'], name);
   }
 }));
 test('files[] holds the path of a location and the two file flags, and no internal field', () => withDir(dir => {
@@ -193,9 +193,9 @@ test('Markdown, --explain and CSV share one summary header, equal to the JSON su
     assert.equal(explain[2], expected, name);
     assert.equal(csv[1], `# ${expected}`, name);
     // The version lines follow the summary in the same order in all three.
-    assert.deepEqual(table.slice(3, 8).filter(Boolean), [`Version: ${version}`, `Rules version: ${rulesVersion}`], name);
-    assert.deepEqual(explain.slice(3, 8).filter(Boolean), [`Version: ${version}`, `Rules version: ${rulesVersion}`], name);
-    assert.deepEqual(csv.slice(2, 4), [`# Version: ${version}`, `# Rules version: ${rulesVersion}`], name);
+    assert.deepEqual(table.slice(3, 5).filter(Boolean), [`Version: ${version}`], name);
+    assert.deepEqual(explain.slice(3, 5).filter(Boolean), [`Version: ${version}`], name);
+    assert.deepEqual(csv.slice(2, 4), [`# Version: ${version}`, 'Name,Location,End Line,Cognitive,Halstead Volume,Error'], name);
   }
   const spelled = run(dir, ...cases['filter, exclude and top'], '--explain').stdout;
   assert.doesNotMatch(spelled, /functions found|functions selected|has errors:/);
@@ -255,16 +255,4 @@ test('files and functions are sorted by the displayed path', () => withDir(async
 
 const skillDir=fileURLToPath(new URL('../',import.meta.url));
 const read=async p=>readFile(path.resolve(skillDir,p),'utf8');
-test('R07-T1 report version matches package manifest',async()=>{const result=spawnSync(process.execPath,[cli],{encoding:'utf8'});assert.equal(result.status,0);const r=JSON.parse(result.stdout),pkg=JSON.parse(await read('package.json'));assert.equal(r.version,pkg.version);assert.deepEqual(Object.keys(r),['version','rules_version','summary','files','functions','diagnostics']);const files=['SKILL.md','references/generic-metric-rules.md','references/javascript-metric-rules.md','references/rust-metric-rules.md'];const versions=await Promise.all(files.map(async f=>{const match=(await read(f)).match(/Rules version: \*\*([^*]+)\*\*/);assert.ok(match,f);return match[1]}));assert.ok(versions.every(v=>v===versions[0]))});
-
-const root = fileURLToPath(new URL('..', import.meta.url));
-test('SKILL.md, the rules documents, the schema and the code state the same rules version', async () => {
-  const read = file => readFile(path.join(root, file), 'utf8');
-  for (const file of ['SKILL.md', 'references/generic-metric-rules.md', 'references/javascript-metric-rules.md', 'references/rust-metric-rules.md']) {
-    const versions = [...(await read(file)).matchAll(/Rules version: \*\*([^*]+)\*\*/g)].map(match => match[1]);
-    assert.deepEqual(versions, [rulesVersion], file);
-  }
-  const schema = JSON.parse(await read('references/report-schema.json'));
-  assert.equal(schema.properties.rules_version.const, rulesVersion);
-  assert.match(rulesVersion, /^\d+\.\d+$/);
-});
+test('R07-T1 report version matches package manifest',async()=>{const result=spawnSync(process.execPath,[cli],{encoding:'utf8'});assert.equal(result.status,0);const r=JSON.parse(result.stdout),pkg=JSON.parse(await read('package.json'));assert.equal(r.version,pkg.version);assert.deepEqual(Object.keys(r),['version','summary','files','functions','diagnostics'])});

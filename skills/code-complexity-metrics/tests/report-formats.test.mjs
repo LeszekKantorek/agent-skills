@@ -51,14 +51,14 @@ test('JSON, CSV, Markdown and explain agree on metrics for Rust and JavaScript',
     const csvLines = csv.stdout.trimEnd().split('\n');
     const mdLines = md.stdout.split('\n').filter(line => line.startsWith('| '));
     const mdCells = line => line.split('|').slice(1, -1).map(cell => cell.trim());
-    assert.deepEqual(csvLines[4].split(','), csvColumns);
+    assert.deepEqual(csvLines[3].split(','), csvColumns);
     assert.deepEqual(mdCells(mdLines[0]), columns);
     const summary = 'Files: 2 · Functions: 6 of 12 · Function discovery: complete · Analysis errors: no';
     assert.equal(md.stdout.split('\n')[2], summary);
     assert.equal(csvLines[1], '# ' + summary);
     const sections = explain.stdout.split(/^## /m).slice(1);
     assert.equal(report.functions.length, 6);
-    assert.equal(csvLines.length - 5, report.functions.length);
+    assert.equal(csvLines.length - 4, report.functions.length);
     assert.equal(mdLines.length - 2, report.functions.length);
     assert.equal(sections.length, report.functions.length);
     assert.doesNotMatch(explain.stdout, /Fan-In|Fan-Out|Instability|Call graph/);
@@ -69,7 +69,7 @@ test('JSON, CSV, Markdown and explain agree on metrics for Rust and JavaScript',
       const {n1, n2, eta1, eta2} = f.halstead_counts;
       const values = [f.name, f.location, cognitive, volume.toFixed(2), 'None'].map(String);
       assert.deepEqual(mdCells(mdLines[index + 2]), values);
-      assert.deepEqual(csvLines[index + 5].split(','), [values[0], values[1], String(f.end_line), ...values.slice(2)]);
+      assert.deepEqual(csvLines[index + 4].split(','), [values[0], values[1], String(f.end_line), ...values.slice(2)]);
       assert.deepEqual(sections[index].split('\n').slice(0, 4), [
         `${f.name} — ${f.location}`,
         `Cognitive: ${cognitive}`,
@@ -232,7 +232,7 @@ test('E08 manual AggregateResult keeps complete and partial owners across render
     assert.equal(filtered.report.summary.function_discovery_complete, false);
     assert.deepEqual(filtered.report.diagnostics, json.diagnostics);
     const filteredCsv = csv(filtered.report);
-    const csvNames = filteredCsv.split('\n').slice(5).filter(Boolean).map(line => line.split(',')[0]);
+    const csvNames = filteredCsv.split('\n').slice(4).filter(Boolean).map(line => line.split(',')[0]);
     assert.deepEqual(csvNames, expectedNames);
     const filteredTable = markdown(filtered.report, filtered.presented, result);
     assert.equal(filteredTable.split('\n')[2],
@@ -256,7 +256,7 @@ test('manual owner contributions outside root, partial metric and filtered diagn
 test('R07-T2 renderer orders reversed aggregate independently of input selection',()=>{const score={cognitive:0},halstead={volume:0,n1:0,n2:0,eta1:0,eta2:0},range=n=>({startIndex:n,endIndex:n+1,startPosition:{row:0,column:n},endPosition:{row:0,column:n+1}}),fn=(id,n)=>({fileId:'x',id,name:'same',rootRange:range(n),metrics:score,halstead});const functions=[fn('b',10),fn('a',2)],diagnostics=[{fileId:'x',owner:'b',code:'B',message:'b',category:'parse'},{fileId:'x',owner:'a',code:'A',message:'a',category:'parse'}],a={functions,files:[{fileId:'x'}],diagnostics,sources:new Map([['x',{source:'01234567890'}]]),functionDiscoveryComplete:false,hasErrors:true},b={...a,functions:[...functions].reverse(),diagnostics:[...diagnostics].reverse()};const ra=makeReport(a).report;assert.deepEqual(ra,makeReport(b).report);assert.deepEqual(ra.functions.map(f=>f.location),['x:1:3','x:1:11']);assert.deepEqual(ra.diagnostics.map(d=>[`${d.code}: ${d.message}`,d.name,d.location]),[['A: a','same','x:1:3'],['B: b','same','x:1:11']])});
 const workspace=fileURLToPath(new URL('../../../.local/code-complexity-metrics-evidence/',import.meta.url));
 const execute=(cwd,...args)=>spawnSync(process.execPath,[cli,...args],{cwd,encoding:'utf8'});
-test('R07-T3 independent JSON Markdown CSV scores for complete and partial JS and Rust',async()=>{const d=await mkdtemp(path.join(workspace,'r07-formats-'));try{for(const [file,source] of [['a.js','function f(){let x=new Foo(load());} function partial(){return <span/>;}'],['b.rs','fn f(){assert!(ready && verify());} fn partial(){unknown!(a; => b);}']]){await writeFile(path.join(d,file),source);const prefix=file==='b.rs'?'b::':'';const args=['--path',file],json=execute(d,...args),md=execute(d,...args,'--format','markdown'),csv=execute(d,...args,'--format','csv'),explain=execute(d,...args,'--explain');for(const r of [json,md,csv,explain])assert.equal(r.status,1);const j=JSON.parse(json.stdout);assert.equal(j.functions[0].metrics.cognitive_complexity,null);assert.equal(j.functions[1].metrics.cognitive_complexity,null);assert.ok(j.functions.every(f=>f.error&&f.metrics.halstead_volume===null&&f.halstead_counts===null));const rows=md.stdout.split('\n').filter(x=>x.startsWith('| ')&&!x.includes('---')).slice(1).map(x=>x.split('|').slice(1,-1).map(x=>x.trim()));assert.deepEqual(rows.map(x=>[x[0],...x.slice(2,3)]),[[prefix+'f','—'],[prefix+'partial','—']]);const cells=csv.stdout.trimEnd().split('\n').slice(5).map(x=>x.split(','));assert.deepEqual(cells.map(x=>[x[0],...x.slice(3,4)]),[[prefix+'f',''],[prefix+'partial','']]);assert.match(csv.stderr,/unsupported/i);assert.match(explain.stdout,/(?: \| +—){5} \/\/ error:/)}}finally{await rm(d,{recursive:true,force:true})}});
+test('R07-T3 independent JSON Markdown CSV scores for complete and partial JS and Rust',async()=>{const d=await mkdtemp(path.join(workspace,'r07-formats-'));try{for(const [file,source] of [['a.js','function f(){let x=new Foo(load());} function partial(){return <span/>;}'],['b.rs','fn f(){assert!(ready && verify());} fn partial(){unknown!(a; => b);}']]){await writeFile(path.join(d,file),source);const prefix=file==='b.rs'?'b::':'';const args=['--path',file],json=execute(d,...args),md=execute(d,...args,'--format','markdown'),csv=execute(d,...args,'--format','csv'),explain=execute(d,...args,'--explain');for(const r of [json,md,csv,explain])assert.equal(r.status,1);const j=JSON.parse(json.stdout);assert.equal(j.functions[0].metrics.cognitive_complexity,null);assert.equal(j.functions[1].metrics.cognitive_complexity,null);assert.ok(j.functions.every(f=>f.error&&f.metrics.halstead_volume===null&&f.halstead_counts===null));const rows=md.stdout.split('\n').filter(x=>x.startsWith('| ')&&!x.includes('---')).slice(1).map(x=>x.split('|').slice(1,-1).map(x=>x.trim()));assert.deepEqual(rows.map(x=>[x[0],...x.slice(2,3)]),[[prefix+'f','—'],[prefix+'partial','—']]);const cells=csv.stdout.trimEnd().split('\n').slice(4).map(x=>x.split(','));assert.deepEqual(cells.map(x=>[x[0],...x.slice(3,4)]),[[prefix+'f',''],[prefix+'partial','']]);assert.match(csv.stderr,/unsupported/i);assert.match(explain.stdout,/(?: \| +—){5} \/\/ error:/)}}finally{await rm(d,{recursive:true,force:true})}});
 
 test('review regressions agree in JSON, CSV and explain, including output-file writes', async()=>{
   const dir=await mkdtemp(path.join(os.tmpdir(), 'metrics-review-'));
@@ -290,7 +290,7 @@ function selection_value(){1+(a?1:2);}
     assert.deepEqual(JSON.parse(await readFile(path.join(dir,'report.json'),'utf8')),report);
     const csv=run(...args,'--format','csv');
     assert.equal(csv.status,0,csv.stderr);
-    const csvRows=csv.stdout.trimEnd().split('\n').slice(5);
+    const csvRows=csv.stdout.trimEnd().split('\n').slice(4);
     assert.deepEqual(csvRows.map(row=>{
       const [name,,,cognitive]=row.split(',');
       return [name,Number(cognitive)];

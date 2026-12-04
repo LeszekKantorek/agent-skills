@@ -9,6 +9,7 @@ The details of what `scripts/measure.mjs` reports. `node scripts/measure.mjs --h
 * Relative input and output paths use the working directory.
 * Every requested or matched file is analyzed. `--filter` and `--exclude` only choose which functions are presented.
 * An unmatched glob adds no files. With no input files, the report is empty.
+* A `**` does not descend into `node_modules` or `.git`, nor into `target` next to a `Cargo.toml`, nor into `dist` or `build` next to a `package.json`. They hold dependencies and build output. A literal or star segment and a plain path still reach them: `node_modules/a/**/*.js` and `node_modules/a/b.js` work. A `target`, `dist` or `build` without its manifest next to it is an ordinary directory.
 * A directory is not a file: `--path src` reports `src: read-error: Input is not a regular file`. Use a glob such as `src/**/*.rs`.
 * The tool never overwrites an input file with `--output`, also through an alias of it.
 
@@ -57,7 +58,7 @@ The tool does not recognize test code. To leave tests out:
 
 * `summary.files` counts every input file after expanding `--path`, analyzed or failed.
 * `functions_found` counts every outer, `functions_selected` those left after `--filter` and `--exclude`, and `functions_presented` those left after `--top`.
-* Markdown, CSV and `--explain` begin with the same summary line, followed by a `Version:` and a `Rules version:` line:
+* Markdown, CSV and `--explain` begin with the same summary line, followed by a `Version:` line:
 
   ```text
   Files: 34 · Functions: 10 of 491 (22 selected) · Function discovery: complete · Analysis errors: no
@@ -85,9 +86,9 @@ The tool does not recognize test code. To leave tests out:
 
 | Format | Contents |
 | --- | --- |
-| JSON (default) | `version`, `rules_version`, `summary`, `files`, `functions`, `diagnostics`. Snake_case keys, raw values. |
-| Markdown | Summary line, versions, and a table of name, location, both metrics and error. |
-| CSV | Four `#` lines (title, summary, version, rules version), then an RFC 4180 table with an `End Line` column. |
+| JSON (default) | `version`, `summary`, `files`, `functions`, `diagnostics`. Snake_case keys, raw values. |
+| Markdown | Summary line, version, and a table of name, location, both metrics and error. |
+| CSV | Three `#` lines (title, summary, version), then an RFC 4180 table with an `End Line` column. |
 | `--explain` | Markdown with each function's source and score columns, and its totals. Overrides `--format`. |
 
 * `files` entries are `{path, analyzed, function_discovery_complete}`, sorted by path. `path` joins with a location.

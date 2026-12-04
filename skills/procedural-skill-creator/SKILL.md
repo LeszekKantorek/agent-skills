@@ -2,7 +2,7 @@
 name: procedural-skill-creator
 description: Create or revise agent skills as short executable procedures with clear decisions and verifiable results. Use when the user asks to write, restructure, shorten, or review a skill (SKILL.md). Not for one-off prompts, general documentation, or code changes unrelated to a skill.
 metadata:
-  version: "2.1.0"
+  version: "2.2.0"
 ---
 
 # Create executable skills
