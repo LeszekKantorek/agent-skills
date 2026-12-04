@@ -37,11 +37,14 @@ test('the help lists every option, the pattern syntax, the output formats and th
     const {stdout} = run(dir, '--help');
     assert.match(stdout, /^Usage:\n/);
     for (const option of ['--path <file-or-glob>', '--format <format>', '--filter <pattern>', '--exclude <pattern>', '--sort <metric>',
-      '--top <n>', '--explain', '--output <file>', '--help, -h']) {
+      '--top <n>', '--triage', '--explain', '--output <file>', '--help, -h']) {
       assert.ok(stdout.includes(option), option);
     }
     assert.match(stdout, /json \(default\), markdown or csv/);
     assert.match(stdout, /cognitive or halstead/);
+    assert.match(stdout, /triage\s+\(only with --triage\)/);
+    assert.match(stdout, /--triage\s+Add a verdict/);
+    assert.match(stdout, /Act, Inspect or OK/);
     assert.match(stdout, /Default: file order/);
     assert.match(stdout, /positive\s+integer/);
     assert.match(stdout, /^Skipped directories:$/m);
@@ -78,9 +81,12 @@ const errors = [
   [['--format', 'xml'], '--format must be json, markdown or csv (got xml)'],
   [['--format', 'JSON'], '--format must be json, markdown or csv (got JSON)'],
   [['--format', ''], '--format must be json, markdown or csv (got )'],
-  [['--sort', 'x'], '--sort must be cognitive or halstead (got x)'],
-  [['--sort', 'Cognitive'], '--sort must be cognitive or halstead (got Cognitive)'],
-  [['--sort', 'volume'], '--sort must be cognitive or halstead (got volume)'],
+  [['--sort', 'x'], '--sort must be cognitive, halstead or triage (got x)'],
+  [['--sort', 'Cognitive'], '--sort must be cognitive, halstead or triage (got Cognitive)'],
+  [['--sort', 'volume'], '--sort must be cognitive, halstead or triage (got volume)'],
+  [['--sort', 'triage'], '--sort triage needs --triage'],
+  [['--sort', 'triage', '--explain'], '--sort triage needs --triage'],
+  [['--triage', 'x'], 'Unexpected argument x'],
   [['--top', '0'], '--top must be a positive integer (got 0)'],
   [['--top', '-1'], '--top must be a positive integer (got -1)'],
   [['--top', '1.5'], '--top must be a positive integer (got 1.5)'],
@@ -125,10 +131,10 @@ test('errors are reported in command-line order', async () => {
     assert.equal(run(dir, '--sort', 'cognitive', 'foo', '--bogus').stderr, `Unexpected argument foo\n${hint}`);
   } finally { await rm(dir, {recursive: true, force: true}); }
 });
-test('valid combinations are accepted; --path and --explain may repeat', async () => {
+test('valid combinations are accepted; --path, --triage and --explain may repeat', async () => {
   const dir = await project();
   try {
-    const result = run(dir, '--path', 'a.js', '--path', 'a.js', '--explain', '--explain', '--sort', 'halstead', '--top', '1', '--filter', 'f', '--exclude', 'g',
+    const result = run(dir, '--path', 'a.js', '--path', 'a.js', '--explain', '--explain', '--triage', '--triage', '--sort', 'halstead', '--top', '1', '--filter', 'f', '--exclude', 'g',
       '--format', 'csv', '--output', 'out.md');
     assert.equal(result.status, 0, result.stderr);
     assert.equal(result.stdout, '');

@@ -13,8 +13,9 @@ const usage = `Usage:
 
 Measure Cognitive Complexity and Halstead Volume of Rust (.rs) and
 JavaScript (.js, .mjs) functions. Every option takes one value except
---explain, --help and -h. Only --path may be repeated (--explain may be
-repeated harmlessly); any other option given twice is an error.
+--triage, --explain, --help and -h. Only --path may be repeated (--triage
+and --explain may be repeated harmlessly); any other option given twice is
+an error.
 
 Options:
   --path <file-or-glob>  Files to report. Repeat for several; quote globs.
@@ -24,11 +25,18 @@ Options:
   --filter <pattern>     Present only functions whose qualified name matches.
   --exclude <pattern>    Then remove functions whose qualified name matches.
   --sort <metric>        Order functions by cognitive or halstead, largest
-                         first. Ties keep file order; functions with an error
-                         (no metric) come last. Default: file order.
+                         first; triage (only with --triage) puts Act before
+                         Inspect before OK, then larger Cognitive first.
+                         Ties keep file order; functions with an error (no
+                         metric, no verdict) come last. Default: file order.
   --top <n>              Present only the first n functions (a positive
                          integer) after --filter, --exclude and --sort.
                          Without --sort these are the first n in file order.
+  --triage               Add a verdict (Act, Inspect or OK) and the situations
+                         behind it to every function, and a verdict to every
+                         file (module). Percentiles are taken over the
+                         functions left by --path and --exclude, per language,
+                         whatever --filter and --top present.
   --explain              Markdown with annotated source and score columns per
                          function; overrides --format.
   --output <file>        Write the report to a file instead of standard output.
@@ -59,6 +67,9 @@ Output formats:
             its End Line.
   Markdown, csv and --explain begin with the same summary line (files,
   functions presented of found, function discovery, analysis errors).
+  With --triage, json adds population, modules and a triage object per
+  function; markdown, csv and --explain add a Population line, and markdown
+  a table of modules.
   Every format shows the version. Functions are in file
   order unless --sort is given; --sort and --top apply to every format and to
   --explain. Diagnostics are not affected by --filter, --exclude, --sort or
@@ -76,12 +87,13 @@ const usageError = message => new UsageError(message);
 function argumentsOf(args) {
   // --help wins over every other argument, valid or not.
   if (args.includes('--help') || args.includes('-h')) return { help: true };
-  const options = { paths: [], format: 'json', explain: false };
+  const options = { paths: [], format: 'json', explain: false, triage: false };
   const given = new Set();
   const valueOptions = ['--path', '--format', '--output', '--filter', '--exclude', '--sort', '--top'];
   for (let i = 0; i < args.length; i++) {
     const key = args[i];
     if (key === '--explain') { options.explain = true; continue; }
+    if (key === '--triage') { options.triage = true; continue; }
     if (!valueOptions.includes(key)) {
       throw usageError(key.startsWith('-') ? `Unknown option ${key}` : `Unexpected argument ${key}`);
     }
@@ -105,13 +117,14 @@ function argumentsOf(args) {
       if (!['json', 'markdown', 'csv'].includes(value)) throw usageError(`--format must be json, markdown or csv (got ${value})`);
       options.format = value;
     } else if (key === '--sort') {
-      if (!sortMetrics.includes(value)) throw usageError(`--sort must be cognitive or halstead (got ${value})`);
+      if (!sortMetrics.includes(value)) throw usageError(`--sort must be cognitive, halstead or triage (got ${value})`);
       options.sort = value;
     } else if (key === '--top') {
       if (!/^[1-9][0-9]*$/.test(value) || !Number.isSafeInteger(Number(value))) throw usageError(`--top must be a positive integer (got ${value})`);
       options.top = Number(value);
     } else options[name] = value;
   }
+  if (options.sort === 'triage' && !options.triage) throw usageError('--sort triage needs --triage');
   return options;
 }
 const diagnostic = (code, category, message, fileId = null) => ({ code, category, message: String(message), fileId, range: null, owner: null, affectedMetrics: [], affectsFunctionDiscovery: true });
@@ -265,7 +278,7 @@ async function main() {
   const usableInput = aggregateResult.files.some(file => file.analyzed ||
     aggregateResult.diagnostics.some(d => d.fileId === file.fileId && d.code === 'unsupported-language'));
   const canPublish = !hasInputFailure || usableInput;
-  const { report, presented } = makeReport(aggregateResult, options.filter, options.exclude, { sort: options.sort, top: options.top });
+  const { report, presented } = makeReport(aggregateResult, options.filter, options.exclude, { sort: options.sort, top: options.top, triage: options.triage });
   const globalErrors = aggregateResult.diagnostics.filter(d => d.fileId === null).map(globalDiagnosticText);
   const messages = [diagnosticText(report), ...globalErrors].filter(Boolean).join('\n');
   if (messages) process.stderr.write(messages + '\n');

@@ -50,6 +50,7 @@ The tool does not recognize test code. To leave tests out:
 
 * Without `--sort`, functions are in file order: files sorted by path (UTF-16 code units, the same on every platform), then functions by position.
 * `--sort cognitive|halstead` orders by that metric, largest first. Ties keep file order. A function with an error has no metric and comes last.
+* `--sort triage` is valid only with `--triage`; without it the tool exits with 1. It orders by verdict (`Act`, then `Inspect`, then `OK`, then a function with an error, which has no verdict), then by Cognitive, largest first, then by file order.
 * `--top n` presents the first n functions after `--filter`, `--exclude` and `--sort`.
 * `--sort` and `--top` apply to every format and to `--explain`.
 * Diagnostics are reported for every analyzed file, regardless of `--filter`, `--exclude`, `--sort` and `--top`.
@@ -65,6 +66,30 @@ The tool does not recognize test code. To leave tests out:
   ```
 
   `Functions` is presented of found, or one count when they are equal. `(22 selected)` appears when a filter and `--top` both left out functions. `Analysis errors` is `yes` when any diagnostic exists.
+
+## Triage
+
+`--triage` judges each function and each file against the known situations of the [situation catalogue](situations.md). Without it, no triage field exists and the report is as before.
+
+* The **population** is the set of functions that the percentiles and the verdicts are measured against: the functions left after `--path` and `--exclude`, without the functions that have an error. `--filter` and `--top` only choose what is presented; they do not change the population. Each language (Rust, JavaScript) is its own population.
+* A **percentile** is the share of the population with a strictly lower value, in percent, rounded to one decimal. The distribution points `cognitive_p50`, `cognitive_p90` and `cognitive_p95` use the nearest rank.
+* A population with fewer than `min_population` functions (40) has **percentiles off**: its percentiles and distribution points are null and only absolute thresholds decide. The numbers behind the rules are in `scripts/triage-thresholds.json` and in the `## Thresholds` table of the catalogue.
+* A function gets a `triage` object: the signals that the rules read (`lines`, the three percentiles, `deep_constructs`, `own_nesting_share`, `nested_function_points`, `function_depth`, `scored_rows`, `repetition`, `repetition_excess`, `expression_points`, `expression_density`, `condition_operators`, `operators_distinct`, `row_tokens` and its percentile), `situations` and `verdict`. The catalogue defines every signal.
+  * `situations` lists situation identifiers in a fixed order. A function can list a situation and still be `OK`.
+  * `verdict` is `Act`, `Inspect` or `OK`: the strongest verdict of its situations, `OK` without one.
+  * A function with an error has a `verdict` of null, no situations and null signals.
+* A **module** is one file. `modules` has one entry per file with a presented function, in the order of `files`: `path` (as in `files[].path`), `functions`, `cognitive_sum`, `halstead_sum`, `hard_functions`, `hard_share`, `top_function_share`, `thin_functions`, `thin_share`, `situations` and `verdict`. The numbers are those of all functions of the file in the population, whatever `--filter` and `--top` present. Modules use absolute thresholds only.
+* `population` has `complete` (false when function discovery is incomplete, so that functions may be missing), `min_population`, and `languages`: per language `functions`, `percentiles_on`, `cognitive_p50`, `cognitive_p90`, `cognitive_p95` and `segments`. A segment is the first part of the displayed path of a file, with its number of functions: `.` for a file in the working directory, `..` for a path outside it.
+* Markdown, CSV and `--explain` show the population as a line after the version:
+
+  ```text
+  Population: rust 186 functions (src 186), Cognitive p50 0, p90 5, p95 6 · javascript 23 functions (web 23), percentiles: off (23 < 40)
+  ```
+
+  `Population: none` means that the population has no functions.
+* Markdown and CSV add the columns `Cognitive Percentile`, `Halstead Percentile`, `Situations` and `Verdict` before `Error`. `Situations` is `None` for a function without a situation. Situations are separated by a comma and a space in Markdown and by a space in CSV. A function with an error has `—` (Markdown) or an empty field (CSV) in these columns.
+* Markdown adds a `## Modules` table after the table of functions, with the columns `Module`, `Functions`, `Cognitive Sum`, `Halstead Sum`, `Hard Functions`, `Thin Functions`, `Situations` and `Verdict`. It lists the same modules as `modules`. CSV has no modules.
+* `--explain` adds `Situations:` and `Verdict:` lines to each function.
 
 ## Locations
 
@@ -86,13 +111,15 @@ The tool does not recognize test code. To leave tests out:
 
 | Format | Contents |
 | --- | --- |
-| JSON (default) | `version`, `summary`, `files`, `functions`, `diagnostics`. Snake_case keys, raw values. |
+| JSON (default) | `version`, `summary`, `files`, `functions`, `diagnostics`; with `--triage` also `population` and `modules`. Snake_case keys, raw values. |
 | Markdown | Summary line, version, and a table of name, location, both metrics and error. |
 | CSV | Three `#` lines (title, summary, version), then an RFC 4180 table with an `End Line` column. |
 | `--explain` | Markdown with each function's source and score columns, and its totals. Overrides `--format`. |
 
+With `--triage`, Markdown and `--explain` also show a `Population:` line, CSV has it as a fourth `#` line, and every format has the triage additions described under Triage.
+
 * `files` entries are `{path, analyzed, function_discovery_complete}`, sorted by path. `path` joins with a location.
-* A function record has `name`, `location`, `end_line`, `metrics` (`cognitive_complexity`, `halstead_volume`), `halstead_counts` (`n1`, `n2` occurrences; `eta1`, `eta2` distinct items) and `error`.
+* A function record has `name`, `location`, `end_line`, `metrics` (`cognitive_complexity`, `halstead_volume`), `halstead_counts` (`n1`, `n2` occurrences; `eta1`, `eta2` distinct items) and `error`; with `--triage` also `triage`.
 * Markdown escapes punctuation with backslashes and writes control characters as numeric references such as `&#10;`. CSV keeps raw values, so a name with a line break stays inside a quoted field. Use JSON for such names.
 * Use JSON for full precision, Halstead counts and diagnostics.
 * `--explain`:

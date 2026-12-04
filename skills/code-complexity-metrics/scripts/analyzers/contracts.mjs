@@ -18,7 +18,9 @@
  * @typedef {{fileId: string, source: string}} SourceFile
  * @typedef {{fileId: string, source: SourceFile|null, analysis: Prepared|null, diagnostics: Diagnostic[]}} FileResult
  * @typedef {{code: string, category: 'input'|'internal', message: string, fileId: null, range: null, owner: null, affectedMetrics: Metric[], affectsFunctionDiscovery: boolean}} RunError
- * @typedef {{tree: AnalyzeNode, functions: ReportedFunction[], ownerByNode: Map<AnalyzeNode, OuterId|null>, diagnostics: Diagnostic[], presentation: Presentation, halsteadOccurrences: HalsteadOccurrence[], cognitiveIncrements: CognitiveIncrement[]}} Prepared
+ * @typedef {{startIndex: number, endIndex: number, points: number}} ExpressionPoints
+ * @typedef {{functionDepth: number, conditionOperators: number, expressions: ExpressionPoints[]}} TreeFacts
+ * @typedef {{tree: AnalyzeNode, functions: ReportedFunction[], ownerByNode: Map<AnalyzeNode, OuterId|null>, diagnostics: Diagnostic[], presentation: Presentation, halsteadOccurrences: HalsteadOccurrence[], cognitiveIncrements: CognitiveIncrement[], treeFacts: Map<OuterId, TreeFacts>}} Prepared
  * @typedef {{analyze(parsedTree: object, source: string, fileId: string): Prepared}} LanguageAnalyzer
  *
  * analyze first calls the prepare function of the language's analyze-ast.mjs,
@@ -31,7 +33,10 @@
  * increments sum to node.score.cognitive; structural is the fixed point and
  * nesting the depth part. inNestedFunction is true inside a function or closure
  * nested in the outer function. prepare leaves the increment list empty.
- * prepare alone leaves this occurrence list empty. Presentation data also
+ * prepare alone leaves this occurrence list empty. treeFacts has one entry per
+ * function (see tree-facts.mjs): the depth of its deepest nested function, the
+ * most && and || of one boolean expression, and the Cognitive points of each
+ * value-position conditional with its range. prepare leaves the map empty. Presentation data also
  * survives parser disposal. If the original parser root has errors, comment ranges
  * are empty and every line annotation is outside the source block; recovery
  * cannot establish lexical boundaries safely. Each lineAnnotations row is zero-based; endIndex

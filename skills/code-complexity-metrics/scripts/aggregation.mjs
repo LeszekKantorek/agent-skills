@@ -75,7 +75,8 @@ function diagnosticKey(d) { return canonical({...d, affectedMetrics: [...d.affec
 function collect(analysis, fileId, source) {
   const invalidAnalysis = !analysis || !Array.isArray(analysis.functions)
     || !(analysis.ownerByNode instanceof Map) || !Array.isArray(analysis.diagnostics)
-    || !Array.isArray(analysis.halsteadOccurrences) || !Array.isArray(analysis.cognitiveIncrements);
+    || !Array.isArray(analysis.halsteadOccurrences) || !Array.isArray(analysis.cognitiveIncrements)
+    || !(analysis.treeFacts instanceof Map);
   if (invalidAnalysis) throw Error('Invalid analysis contract');
 
   const starts = presentationStarts(analysis.presentation, source);
@@ -90,6 +91,7 @@ function collect(analysis, fileId, source) {
   validateFunctionRoots(ownerByNode, seen, records);
   collectCognitiveIncrements(analysis.cognitiveIncrements, ownerByNode, records, seen);
   collectHalsteadOccurrences(analysis.halsteadOccurrences, ownerByNode, records, source, starts);
+  collectTreeFacts(analysis.treeFacts, records, source.length);
 
   if (!analysis.diagnostics.every(d => validDiagnostic(d, fileId, source, rows, records, starts))) {
     throw Error('Invalid analysis diagnostic');
@@ -116,6 +118,7 @@ function createFunctionRecords(functions, fileId) {
 
     records.set(f.id, {
       id: f.id, name: f.name, root: f.root, knownScore: zero(), byRow: new Map(), halsteadOccurrences: [], cognitiveIncrements: [],
+      treeFacts: {functionDepth: 0, conditionOperators: 0, expressions: []},
     });
   }
   return records;
@@ -211,6 +214,22 @@ function collectHalsteadOccurrences(occurrences, ownerByNode, records, source, s
         && key === source.slice(location.startIndex, location.endIndex);
     if (!validCategory) throw Error('Invalid Halstead occurrence');
     record.halsteadOccurrences.push({category, key, kind, range: location});
+  }
+}
+
+// The tree facts of each function: one entry per function and nothing else, with valid numbers and ranges.
+function collectTreeFacts(treeFacts, records, sourceLength) {
+  const count = value => Number.isSafeInteger(value) && value >= 0;
+  const validExpression = e => e && typeof e === 'object' && count(e.startIndex) && count(e.endIndex) && e.startIndex <= e.endIndex
+    && e.endIndex <= sourceLength && Number.isSafeInteger(e.points) && e.points > 0;
+  const valid = facts => facts && typeof facts === 'object' && count(facts.functionDepth) && count(facts.conditionOperators)
+    && Array.isArray(facts.expressions) && facts.expressions.every(validExpression);
+  if (treeFacts.size !== records.size) throw Error('Invalid tree facts');
+  for (const [id, record] of records) {
+    const facts = treeFacts.get(id);
+    if (!valid(facts)) throw Error('Invalid tree facts');
+    record.treeFacts = {functionDepth: facts.functionDepth, conditionOperators: facts.conditionOperators,
+      expressions: facts.expressions.map(({startIndex, endIndex, points}) => ({startIndex, endIndex, points}))};
   }
 }
 

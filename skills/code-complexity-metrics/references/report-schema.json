@@ -27,6 +27,368 @@
         "message"
       ],
       "additionalProperties": false
+    },
+    "verdict": {
+      "enum": [
+        "Act",
+        "Inspect",
+        "OK"
+      ],
+      "description": "Act: the situation is present and worth changing. Inspect: it is present and may be justified; read the code first. OK: nothing needs to be done."
+    },
+    "functionTriage": {
+      "type": "object",
+      "description": "Present only with --triage. The signals, situations and verdict of a function, judged against the population. All values are null, situations is empty and verdict is null for a function with an error.",
+      "properties": {
+        "lines": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "description": "Source lines from the first to the last line of the function."
+        },
+        "cognitive_percentile": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Share of the population with a lower Cognitive Complexity, in percent. Null when the percentiles are off."
+        },
+        "halstead_percentile": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Share of the population with a lower Halstead Volume, in percent. Null when the percentiles are off."
+        },
+        "weight_percentile": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 100,
+          "description": "The larger of cognitive_percentile and halstead_percentile. Null when the percentiles are off."
+        },
+        "deep_constructs": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Cognitive increments outside nested functions with at least deep_nesting_level enclosing constructs."
+        },
+        "own_nesting_share": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Nesting points outside nested functions divided by Cognitive; 0 when Cognitive is 0. Null when the function has an error."
+        },
+        "nested_function_points": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Cognitive points scored inside functions and closures defined in the function."
+        },
+        "function_depth": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "How many function definitions enclose the deepest function definition inside the function; the function itself is 0."
+        },
+        "scored_rows": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Source rows with at least one Cognitive point."
+        },
+        "repetition": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "(N1 + N2) / (Eta1 + Eta2), rounded to 2 decimals. Null when the function has an error."
+        },
+        "repetition_excess": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "repetition minus the usual value for the Halstead Volume of the function, rounded to 2 decimals; negative below the usual value. Null when the function has an error."
+        },
+        "expression_points": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Cognitive points of the largest single value-producing conditional expression, with all that is nested in it."
+        },
+        "expression_density": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "expression_points divided by the operators and operands inside that expression, rounded to 2 decimals; 0 without one. Null when the function has an error."
+        },
+        "condition_operators": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "The most && and || operators in one maximal boolean expression."
+        },
+        "operators_distinct": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Eta1, the number of distinct operators."
+        },
+        "row_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "The most operators and operands on one source row."
+        },
+        "row_tokens_percentile": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Share of the population with fewer row_tokens, in percent. Null when the percentiles are off."
+        },
+        "situations": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "deep-nesting",
+              "flat-sequence",
+              "do-everything",
+              "hotspot",
+              "nested-functions",
+              "repetition"
+            ]
+          },
+          "description": "Situation identifiers in a fixed order (deep-nesting, flat-sequence, do-everything, hotspot, nested-functions, repetition). A situation can be listed and still be OK."
+        },
+        "verdict": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/verdict"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The strongest verdict of the situations; OK when there is none. Null when the function has an error."
+        }
+      },
+      "required": [
+        "lines",
+        "cognitive_percentile",
+        "halstead_percentile",
+        "weight_percentile",
+        "deep_constructs",
+        "own_nesting_share",
+        "nested_function_points",
+        "function_depth",
+        "scored_rows",
+        "repetition",
+        "repetition_excess",
+        "expression_points",
+        "expression_density",
+        "condition_operators",
+        "operators_distinct",
+        "row_tokens",
+        "row_tokens_percentile",
+        "situations",
+        "verdict"
+      ],
+      "additionalProperties": false
+    },
+    "populationEntry": {
+      "type": "object",
+      "properties": {
+        "language": {
+          "enum": [
+            "javascript",
+            "rust"
+          ],
+          "description": "The language of these functions; each language is its own population."
+        },
+        "functions": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Functions of the population in this language."
+        },
+        "percentiles_on": {
+          "type": "boolean",
+          "description": "False when the population has fewer than min_population functions: only absolute thresholds decide."
+        },
+        "cognitive_p50": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Median Cognitive (nearest rank). Null when the percentiles are off."
+        },
+        "cognitive_p90": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "The 90th percentile of Cognitive (nearest rank). Null when the percentiles are off."
+        },
+        "cognitive_p95": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "The 95th percentile of Cognitive (nearest rank). Null when the percentiles are off."
+        },
+        "segments": {
+          "type": "array",
+          "description": "The functions by the first segment of their file path, sorted by segment: . for a file in the working directory, .. for a path outside it.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "segment": {
+                "type": "string",
+                "minLength": 1
+              },
+              "functions": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Functions whose path starts with the segment."
+              }
+            },
+            "required": [
+              "segment",
+              "functions"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "language",
+        "functions",
+        "percentiles_on",
+        "cognitive_p50",
+        "cognitive_p90",
+        "cognitive_p95",
+        "segments"
+      ],
+      "additionalProperties": false
+    },
+    "module": {
+      "type": "object",
+      "description": "A module is one file. Its numbers are those of the population: --filter and --top do not change them.",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The file, as in files[].path."
+        },
+        "functions": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Functions of the file in the population."
+        },
+        "cognitive_sum": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Sum of Cognitive over those functions."
+        },
+        "halstead_sum": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Sum of Halstead Volume over those functions, rounded to 2 decimals."
+        },
+        "hard_functions": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Functions with Cognitive of at least overloaded_module_hard_cognitive."
+        },
+        "hard_share": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "hard_functions divided by functions."
+        },
+        "top_function_share": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "The largest Cognitive divided by cognitive_sum; 0 when the sum is 0."
+        },
+        "thin_functions": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Functions with Cognitive 0 and Halstead Volume below shallow_module_thin_max_halstead."
+        },
+        "thin_share": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "thin_functions divided by functions."
+        },
+        "situations": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "overloaded-module",
+              "shallow-module"
+            ]
+          },
+          "description": "Situation identifiers in a fixed order (overloaded-module, shallow-module)."
+        },
+        "verdict": {
+          "$ref": "#/$defs/verdict"
+        }
+      },
+      "required": [
+        "path",
+        "functions",
+        "cognitive_sum",
+        "halstead_sum",
+        "hard_functions",
+        "hard_share",
+        "top_function_share",
+        "thin_functions",
+        "thin_share",
+        "situations",
+        "verdict"
+      ],
+      "additionalProperties": false
     }
   },
   "properties": {
@@ -77,6 +439,34 @@
       "additionalProperties": false,
       "description": "Counts for the whole run. The same numbers head the Markdown, --explain and CSV output."
     },
+    "population": {
+      "type": "object",
+      "description": "Present only with --triage. The functions that the percentiles and the verdicts are measured against: those left after --path and --exclude, without the functions that have an error, whatever --filter and --top present.",
+      "properties": {
+        "complete": {
+          "type": "boolean",
+          "description": "False when function discovery is incomplete, so that functions may be missing from the population (the same as summary.function_discovery_complete)."
+        },
+        "min_population": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Fewest functions of a language for its percentiles to be used."
+        },
+        "languages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/populationEntry"
+          },
+          "description": "One entry per language that has functions, sorted by language."
+        }
+      },
+      "required": [
+        "complete",
+        "min_population",
+        "languages"
+      ],
+      "additionalProperties": false
+    },
     "files": {
       "type": "array",
       "description": "One entry per input file, sorted by path (UTF-16 code units); functions follow the same file order.",
@@ -104,6 +494,13 @@
         ],
         "additionalProperties": false
       }
+    },
+    "modules": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/module"
+      },
+      "description": "Present only with --triage. One entry per file with a presented function, in the order of files."
     },
     "functions": {
       "type": "array",
@@ -195,6 +592,9 @@
               }
             ],
             "description": "The first relevant diagnostic of the function, as {code, message}; null when the function has none. The metrics of a function with an error are null."
+          },
+          "triage": {
+            "$ref": "#/$defs/functionTriage"
           }
         },
         "required": [
@@ -224,6 +624,13 @@
               },
               "halstead_counts": {
                 "type": "object"
+              },
+              "triage": {
+                "properties": {
+                  "verdict": {
+                    "$ref": "#/$defs/verdict"
+                  }
+                }
               }
             }
           },
@@ -244,6 +651,13 @@
               },
               "halstead_counts": {
                 "type": "null"
+              },
+              "triage": {
+                "properties": {
+                  "verdict": {
+                    "type": "null"
+                  }
+                }
               }
             }
           }

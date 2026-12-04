@@ -41,7 +41,7 @@ export function prepare(parsedTree, source, fileId) {
   const {functions, ownerByNode} = findOuters(tree, source, fileId);
   const diagnostics = buildDiagnostics(issues, ownerByNode, fileId, range);
   const presentation = buildPresentation(starts, ends, comments, unsafe, root.hasError);
-  return {tree, functions, ownerByNode, diagnostics, presentation, halsteadOccurrences: [], cognitiveIncrements: []};
+  return {tree, functions, ownerByNode, diagnostics, presentation, halsteadOccurrences: [], cognitiveIncrements: [], treeFacts: new Map()};
 }
 
 function sourceLocations(source) {

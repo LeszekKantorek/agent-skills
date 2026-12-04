@@ -1,5 +1,5 @@
 import {addCognitive} from '../contracts.mjs';
-const functions = new Set(['function_expression', 'function_declaration', 'generator_function', 'generator_function_declaration', 'arrow_function', 'method_definition']);
+export const functions = new Set(['function_expression', 'function_declaration', 'generator_function', 'generator_function_declaration', 'arrow_function', 'method_definition']);
 const loops = new Set(['for_statement', 'for_in_statement', 'while_statement', 'do_statement']);
 const operator = node => node.children.find(child => child.field === 'operator');
 const isLogical = node => node.type === 'binary_expression' && ['&&', '||'].includes(operator(node)?.type);

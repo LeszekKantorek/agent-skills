@@ -1,5 +1,5 @@
 import {addCognitive} from '../contracts.mjs';
-const functions = new Set(['function_item', 'closure_expression']);
+export const functions = new Set(['function_item', 'closure_expression']);
 const loops = new Set(['loop_expression', 'while_expression', 'for_expression']);
 const named = n => n.children.filter(c => c.isNamed && !['line_comment','block_comment'].includes(c.type));
 const child = (n, field) => n.children.find(c => c.field === field);

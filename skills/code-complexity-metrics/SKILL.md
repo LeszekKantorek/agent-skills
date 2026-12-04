@@ -39,6 +39,7 @@ Run from the project directory. Replace `<skill-dir>` with the absolute path to 
    * Repeat `--path` for more files or globs. Quote globs.
    * Use `--sort halstead` for the largest implementations.
    * Use `--format json` for automated comparisons.
+   * Use `--triage` to add a verdict (`Act`, `Inspect`, `OK`) and the situations behind it to each function and file. [Situations](references/situations.md) explains them. `--sort triage` lists `Act` first.
 
 3. Check the summary line. `Function discovery: incomplete` or `Analysis errors: yes` means some results are missing. A function with an error has no metrics.
 

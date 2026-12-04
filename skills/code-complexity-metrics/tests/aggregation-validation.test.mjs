@@ -9,6 +9,7 @@ import {aggregate} from '../scripts/aggregation.mjs';
 import {parse} from '../scripts/parser.mjs';
 import {analyzerFor} from '../scripts/analyzers/registry.mjs';
 import {outerId} from '../scripts/analyzers/contracts.mjs';
+import {noTreeFacts} from './tree-facts.mjs';
 
 const score=(cognitive=0)=>({cognitive});
 async function file(source='function f(){}', lang='javascript', id='C:/f.js') {const p=await parse(source,lang);try{return {fileId:id,source:{fileId:id,source},analysis:analyzerFor(lang).analyze(p.tree,source,id),diagnostics:[]}}finally{p.dispose()}}
@@ -89,7 +90,7 @@ function input(fileId) {
  const child={type:'identifier',field:'name',isNamed:true,startIndex:0,endIndex:1,startPosition:position(0),endPosition:position(1),children:[],score:{cognitive:0}};
  const root={type:'function_declaration',field:null,isNamed:true,startIndex:0,endIndex:2,startPosition:position(0),endPosition:position(2),children:[child],score:{cognitive:1}};
  const diagnostic={code:'KNOWN',category:'parse',message:'known',fileId,range:{startIndex:0,endIndex:1,startPosition:position(0),endPosition:position(1)},owner:id,affectedMetrics:['cognitive'],affectsFunctionDiscovery:false};
- return {fileId,source:{fileId,source:'ab'},diagnostics:[],analysis:{tree:root,functions:[{id,name:'f',root}],ownerByNode:new Map([[root,id],[child,id]]),halsteadOccurrences:[],cognitiveIncrements:[{node:root,structural:1,nesting:0,inNestedFunction:false}],diagnostics:[diagnostic],presentation:{comments:[],unsafeCommentRanges:[],lineAnnotations:[{row:0,contentEndIndex:2,endIndex:2}]}}};
+ return {fileId,source:{fileId,source:'ab'},diagnostics:[],analysis:{tree:root,functions:[{id,name:'f',root}],ownerByNode:new Map([[root,id],[child,id]]),halsteadOccurrences:[],treeFacts:noTreeFacts(id),cognitiveIncrements:[{node:root,structural:1,nesting:0,inNestedFunction:false}],diagnostics:[diagnostic],presentation:{comments:[],unsafeCommentRanges:[],lineAnnotations:[{row:0,contentEndIndex:2,endIndex:2}]}}};
 }
 for(const [label,mutate] of [
  ['missing type',n=>delete n.type],['non-string type',n=>n.type=0],
@@ -163,7 +164,7 @@ const range={startIndex:0,endIndex:1,startPosition:{row:0,column:0},endPosition:
 function diagnosticInput(fileId) {
  const id=JSON.stringify([fileId,0]),root={type:'function_declaration',field:null,isNamed:true,...range,children:[],score:{cognitive:1}};
  const valid={code:'KNOWN',category:'parse',message:'known',fileId,range,owner:id,affectedMetrics:[],affectsFunctionDiscovery:false};
- return {fileId,source:{fileId,source:'f'},diagnostics:[],analysis:{tree:root,functions:[{id,name:'f',root}],ownerByNode:new Map([[root,id]]),halsteadOccurrences:[],cognitiveIncrements:[{node:root,structural:1,nesting:0,inNestedFunction:false}],diagnostics:[valid],presentation:{comments:[],unsafeCommentRanges:[],lineAnnotations:[{row:0,contentEndIndex:1,endIndex:1}]}}};
+ return {fileId,source:{fileId,source:'f'},diagnostics:[],analysis:{tree:root,functions:[{id,name:'f',root}],ownerByNode:new Map([[root,id]]),halsteadOccurrences:[],treeFacts:noTreeFacts(id),cognitiveIncrements:[{node:root,structural:1,nesting:0,inNestedFunction:false}],diagnostics:[valid],presentation:{comments:[],unsafeCommentRanges:[],lineAnnotations:[{row:0,contentEndIndex:1,endIndex:1}]}}};
 }
 for(const category of ['parse','unsupported']) for(const producer of ['analysis','file']) test(`R09 diagnostic ${category} ${producer} requires source range`,()=>{
  for(const [suppliedRange,validRange] of [[null,false],[range,true],[{...range,endIndex:2},false]]) {

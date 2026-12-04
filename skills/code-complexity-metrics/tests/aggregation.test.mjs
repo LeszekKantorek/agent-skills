@@ -5,6 +5,7 @@ import {makeReport, markdown} from '../scripts/public-report.mjs';
 import {outerId, createAnalyzeNode as node} from '../scripts/analyzers/contracts.mjs';
 import {parse} from '../scripts/parser.mjs';
 import {analyzerFor} from '../scripts/analyzers/registry.mjs';
+import {noTreeFacts} from './tree-facts.mjs';
 
 const score=(cognitive=0)=>({cognitive});
 const increment=node=>({node,structural:node.score.cognitive,nesting:0,inNestedFunction:false});
@@ -14,7 +15,7 @@ function manual(fileId='a') {
  const a=outerId(fileId,0),b=outerId(fileId,1),c=outerId(fileId,2);
  const cross=n(2,score(2)), rootA=n(0,score(1),[cross]), outside=n(2,score(4)), container=n(1,score(),[outside]), rootB=n(3), rootC=n(4), tree=n(0,score(),[rootA,container,rootB,rootC]);
  const ownerByNode=new Map([[tree,null],[rootA,a],[cross,b],[container,null],[outside,a],[rootB,b],[rootC,c]]);
- return {fileId,source:{fileId,source:'x\nx\nx\nx\nx\nx'},diagnostics:[],analysis:{tree,functions:[{id:a,name:'same',root:rootA},{id:b,name:'same',root:rootB},{id:c,name:'free',root:rootC}],ownerByNode,halsteadOccurrences:[],cognitiveIncrements:[cross,rootA,outside].map(increment),diagnostics:[],presentation:{comments:[],unsafeCommentRanges:[],lineAnnotations:Array.from({length:6},(_,row)=>({row,contentEndIndex:row*2+1,endIndex:row*2+1}))}}};
+ return {fileId,source:{fileId,source:'x\nx\nx\nx\nx\nx'},diagnostics:[],analysis:{tree,functions:[{id:a,name:'same',root:rootA},{id:b,name:'same',root:rootB},{id:c,name:'free',root:rootC}],ownerByNode,halsteadOccurrences:[],treeFacts:noTreeFacts(a,b,c),cognitiveIncrements:[cross,rootA,outside].map(increment),diagnostics:[],presentation:{comments:[],unsafeCommentRanges:[],lineAnnotations:Array.from({length:6},(_,row)=>({row,contentEndIndex:row*2+1,endIndex:row*2+1}))}}};
 }
 test('ownership, row sums, partial metrics and discovery are independent',()=>{
  const f=manual(), [a,b,c]=f.analysis.functions.map(x=>x.id), d=diagnostic(f.fileId,a,['cognitive']), e=diagnostic(f.fileId,b,['cognitive']), x=diagnostic(f.fileId,null,[],true);

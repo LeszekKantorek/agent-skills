@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
 import { compare } from './compare.mjs';
+import { triage, verdictRank } from './triage.mjs';
 
 const applicationVersion = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
@@ -176,7 +177,7 @@ export function checkPattern(pattern) {
   return {pattern: alternatives.join('|')};
 }
 
-export const sortMetrics = ['cognitive', 'halstead'];
+export const sortMetrics = ['cognitive', 'halstead', 'triage'];
 
 // The sort key of a function; null when its metrics are unknown (it has an error).
 const sortKey = (record, metric) => record.error ? null : metric === 'cognitive' ? record.metrics.cognitive : record.halstead.volume;
@@ -186,7 +187,7 @@ const sortKey = (record, metric) => record.error ? null : metric === 'cognitive'
  * order, and functions without a metric come last.
  */
 function sortedBy(records, metric) {
-  if (metric === undefined) return records;
+  if (metric === undefined || metric === 'triage') return records;
   const keys = new Map(records.map(record => [record, sortKey(record, metric)]));
   return records.toSorted((a, b) => {
     const left = keys.get(a), right = keys.get(b);
@@ -194,9 +195,19 @@ function sortedBy(records, metric) {
   });
 }
 
-// --filter keeps the matching functions, then --exclude removes the matching
-// ones, --sort orders those left (file order by default) and --top keeps the first n.
-export function makeReport(aggregate, filter, exclude, {sort, top} = {}) {
+// --sort triage: the strongest verdict first (Act, Inspect, OK, then a function with
+// an error), then the larger Cognitive, then file order. `triages` has one entry per record.
+function sortedByTriage(records, triages) {
+  const verdict = record => verdictRank(triages.get(record.id).verdict);
+  // The Cognitive of a function with an error is unknown, whatever partial score it keeps inside.
+  const cognitive = record => record.error ? 0 : record.metrics.cognitive;
+  return records.toSorted((a, b) => verdict(b) - verdict(a) || cognitive(b) - cognitive(a));
+}
+
+// --exclude removes the matching functions; what is left is the population of the
+// triage. --filter keeps the matching ones of those, --sort orders them (file order
+// by default) and --top keeps the first n. The triage looks at the population only.
+export function makeReport(aggregate, filter, exclude, {sort, top, triage: withTriage = false} = {}) {
   // Files and functions are in the order of their displayed path, then position.
   const shown = new Map([...aggregate.files.map(file => file.fileId), ...aggregate.functions.map(record => record.fileId)]
     .map(fileId => [fileId, displayPath(fileId)]));
@@ -214,8 +225,13 @@ export function makeReport(aggregate, filter, exclude, {sort, top} = {}) {
   const names = ordered.map(record => record.name);
   const matches = filter === undefined ? null : matchingNames(filter, names);
   const excluded = exclude === undefined ? null : matchingNames(exclude, names);
-  const matching = ordered.filter(record => (!matches || matches.has(record.name)) && !excluded?.has(record.name));
-  const presented = sortedBy(matching, sort).slice(0, top);
+  const remaining = ordered.filter(record => !excluded?.has(record.name));
+  const matching = remaining.filter(record => !matches || matches.has(record.name));
+  const triaged = withTriage ? triage(remaining, aggregate.functionDiscoveryComplete, record => {
+    const {path, row, end_line} = locations.get(record.id);
+    return {path, lines: end_line - row + 1};
+  }) : null;
+  const presented = (sort === 'triage' ? sortedByTriage(matching, triaged.byId) : sortedBy(matching, sort)).slice(0, top);
   // A diagnostic names its owning function, if any, but is located at the error
   // itself. Without a range it falls back to the function, or to the whole file,
   // which is located by its path alone and has no end_line.
@@ -245,8 +261,11 @@ export function makeReport(aggregate, filter, exclude, {sort, top} = {}) {
       metrics: {cognitive_complexity: failed ? null : record.metrics.cognitive, halstead_volume: failed ? null : volume},
       halstead_counts: failed ? null : counts,
       error: failed ? {code: record.error.code, message: record.error.message} : null,
+      ...triaged && {triage: triaged.byId.get(record.id)},
     };
   });
+  // A module is listed when one of its functions is presented; its numbers are those of the population.
+  const shownPaths = new Set(presented.map(record => locations.get(record.id).path));
   return {
     report: {
       version: applicationVersion,
@@ -258,11 +277,13 @@ export function makeReport(aggregate, filter, exclude, {sort, top} = {}) {
         function_discovery_complete: aggregate.functionDiscoveryComplete,
         has_errors: aggregate.hasErrors,
       },
+      ...triaged && {population: triaged.population},
       files: [...aggregate.files].sort((a, b) => compare(shown.get(a.fileId), shown.get(b.fileId)) || compare(a.fileId, b.fileId)).map(file => ({
         path: shown.get(file.fileId),
         analyzed: file.analyzed,
         function_discovery_complete: file.functionDiscoveryComplete,
       })),
+      ...triaged && {modules: triaged.modules.filter(module => shownPaths.has(module.path))},
       functions,
       diagnostics: publicDiagnostics,
     },
@@ -308,25 +329,61 @@ function summaryLine({summary}) {
     `Analysis errors: ${summary.has_errors ? 'yes' : 'no'}`].join(' · ');
 }
 
-// The summary line followed by the version lines: the header of every text format.
+// The population of a triage report: per language its functions by the first segment of
+// their path and its Cognitive distribution points, or why the percentiles are off.
+function populationLine({population}, encode) {
+  const parts = population.languages.map(language => {
+    const count = `${language.functions} function${language.functions === 1 ? '' : 's'}`;
+    const segments = language.segments.map(({segment, functions}) => `${encode(segment)} ${functions}`).join(', ');
+    const spread = language.percentiles_on
+      ? `Cognitive p50 ${language.cognitive_p50}, p90 ${language.cognitive_p90}, p95 ${language.cognitive_p95}`
+      : `percentiles: off (${language.functions} < ${population.min_population})`;
+    return `${language.language} ${count} (${segments}), ${spread}`;
+  });
+  return `Population: ${parts.length ? parts.join(' · ') : 'none'}`;
+}
+
+// The summary line, the version line and, with --triage, the population line: the header of every text format.
 const summaryLines = (report, encode = String) =>
-  [summaryLine(report), `Version: ${encode(report.version)}`];
+  [summaryLine(report), `Version: ${encode(report.version)}`, ...report.population ? [populationLine(report, encode)] : []];
 export function diagnosticText(report) {
   return report.diagnostics.map(diagnostic => escapeControls(
     `${diagnostic.location}: ${errorText(diagnostic)}${diagnostic.name === null ? '' : ` (${diagnostic.name})`}`)).join('\n');
 }
 
 const metricColumns = ['Name', 'Location', 'Cognitive', 'Halstead Volume'];
+const triageColumns = ['Cognitive Percentile', 'Halstead Percentile', 'Situations', 'Verdict'];
+// The columns that hold text and not a number.
+const textColumns = new Set(['Name', 'Location', 'Situations', 'Verdict', 'Error']);
 
-// The table of functions in Markdown and CSV. Only CSV has the End Line column.
+// The situations of a function: `None` when it has none, `missing` for a function with an error.
+const situationsLabel = (triage, separator, missing) => triage.verdict === null ? missing : triage.situations.join(separator) || 'None';
+
+// The table of functions in Markdown and CSV. Only CSV has the End Line column;
+// a triage report has the triage columns before Error. The situations are
+// separated by a comma and a space in Markdown and by a space in CSV.
 function summaryTable(report, encodeText = String, encodeName = encodeText, missing = '—', endLine = false) {
-  const columns = endLine ? ['Name', 'Location', 'End Line', 'Cognitive', 'Halstead Volume', 'Error'] : [...metricColumns, 'Error'];
+  const withTriage = Boolean(report.population);
+  const columns = [...endLine ? ['Name', 'Location', 'End Line', 'Cognitive', 'Halstead Volume'] : metricColumns,
+    ...withTriage ? triageColumns : [], 'Error'];
   const rows = report.functions.map(record => {
     const {cognitive_complexity: cognitive, halstead_volume: volume} = record.metrics;
+    const triage = withTriage ? [label(record.triage.cognitive_percentile, missing), label(record.triage.halstead_percentile, missing),
+      encodeText(situationsLabel(record.triage, endLine ? ' ' : ', ', missing)), encodeText(label(record.triage.verdict, missing))] : [];
     return [encodeName(record.name), encodeText(record.location), ...endLine ? [record.end_line] : [],
-      label(cognitive, missing), volumeLabel(volume, missing), encodeText(record.error ? errorText(record.error) : 'None')];
+      label(cognitive, missing), volumeLabel(volume, missing), ...triage, encodeText(record.error ? errorText(record.error) : 'None')];
   });
   return {columns, rows};
+}
+
+const moduleColumns = ['Module', 'Functions', 'Cognitive Sum', 'Halstead Sum', 'Hard Functions', 'Thin Functions', 'Situations', 'Verdict'];
+
+// The table of modules of a triage report in Markdown.
+function modulesTable(report) {
+  const rows = report.modules.map(module => [cell(module.path), module.functions, module.cognitive_sum, module.halstead_sum.toFixed(2),
+    module.hard_functions, module.thin_functions, cell(module.situations.join(', ') || 'None'), module.verdict]);
+  const alignment = moduleColumns.map(column => column === 'Module' || textColumns.has(column) ? '---' : '---:');
+  return [`| ${moduleColumns.join(' | ')} |`, `| ${alignment.join(' | ')} |`, ...rows.map(values => `| ${values.join(' | ')} |`)].join('\n');
 }
 
 // JSON.stringify escapes quotes, backslashes and the controls below U+0020; the
@@ -479,9 +536,10 @@ export function markdown(report, presented, aggregate, explain = false) {
   let output = `# Code Complexity Metrics\n\n${summaryLines(report, cell).join('\n\n')}\n\n`;
   if (!explain) {
     const {columns, rows} = summaryTable(report, cell, functionNameCell);
-    const alignment = columns.map((column, index) => index < 2 || column === 'Error' ? '---' : '---:');
+    const alignment = columns.map(column => textColumns.has(column) ? '---' : '---:');
     output += `| ${columns.join(' | ')} |\n| ${alignment.join(' | ')} |\n`;
     for (const values of rows) output += `| ${values.join(' | ')} |\n`;
+    if (report.modules?.length) output += `\n## Modules\n\n${modulesTable(report)}\n`;
     return output + '\n';
   }
 
@@ -493,7 +551,9 @@ export function markdown(report, presented, aggregate, explain = false) {
     output += `## ${headerCell(record.name, functionNameCell)} — ${headerCell(record.location)}\n`;
     output += `Cognitive: ${label(record.metrics.cognitive_complexity)}\n`;
     output += `Halstead Volume: ${volumeLabel(record.metrics.halstead_volume)}`;
-    output += counts === null ? '\n\n' : ` (N1 = ${counts.n1}, N2 = ${counts.n2}, Eta1 = ${counts.eta1}, Eta2 = ${counts.eta2})\n\n`;
+    output += counts === null ? '\n' : ` (N1 = ${counts.n1}, N2 = ${counts.n2}, Eta1 = ${counts.eta1}, Eta2 = ${counts.eta2})\n`;
+    if (record.triage) output += `Situations: ${cell(situationsLabel(record.triage, ', ', '—'))}\nVerdict: ${label(record.triage.verdict)}\n`;
+    output += '\n';
     output += renderExplain(sourceRecord, aggregate, layouts);
   }
   if (report.diagnostics.length) {
