@@ -4,9 +4,14 @@ import {fileURLToPath} from 'node:url';
 import {mkdir, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {parse} from '../scripts/parser.mjs';
-import {analyze as rust} from '../scripts/analyzers/rust/analyze.mjs';
-import {analyze as javascript} from '../scripts/analyzers/javascript/analyze.mjs';
+import {analyze as analyzeRust} from '../scripts/analyzers/rust/analyze.mjs';
+import {analyze as analyzeJavascript} from '../scripts/analyzers/javascript/analyze.mjs';
+import {assertIncrementSums} from './cognitive-increments.mjs';
 import {productionCognitive as score, productionCognitive} from './production-score.mjs';
+
+// Every analysis of this file also proves that the increments add up to the score of each function.
+const rust=(...args)=>assertIncrementSums(analyzeRust(...args));
+const javascript=(...args)=>assertIncrementSums(analyzeJavascript(...args));
 
 test('decisions and nesting use project rules in both languages',async()=>{
  for (const [lang, flat,nested] of [

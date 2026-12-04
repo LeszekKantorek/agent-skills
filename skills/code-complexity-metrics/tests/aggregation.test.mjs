@@ -7,13 +7,14 @@ import {parse} from '../scripts/parser.mjs';
 import {analyzerFor} from '../scripts/analyzers/registry.mjs';
 
 const score=(cognitive=0)=>({cognitive});
+const increment=node=>({node,structural:node.score.cognitive,nesting:0,inNestedFunction:false});
 function n(row, points=score(), children=[]) {const v=node({type:'anything',isNamed:true,startPosition:{row,column:0},endPosition:{row,column:1},startIndex:row*2,endIndex:row*2+1,children});v.score=points;return v;}
 const diagnostic=(fileId,owner,affectedMetrics=[],affectsFunctionDiscovery=false)=>({code:'X',category:'unsupported',message:'x',fileId,range:fileId===null?null:{startIndex:0,endIndex:1,startPosition:{row:0,column:0},endPosition:{row:0,column:1}},owner,affectedMetrics,affectsFunctionDiscovery});
 function manual(fileId='a') {
  const a=outerId(fileId,0),b=outerId(fileId,1),c=outerId(fileId,2);
  const cross=n(2,score(2)), rootA=n(0,score(1),[cross]), outside=n(2,score(4)), container=n(1,score(),[outside]), rootB=n(3), rootC=n(4), tree=n(0,score(),[rootA,container,rootB,rootC]);
  const ownerByNode=new Map([[tree,null],[rootA,a],[cross,b],[container,null],[outside,a],[rootB,b],[rootC,c]]);
- return {fileId,source:{fileId,source:'x\nx\nx\nx\nx\nx'},diagnostics:[],analysis:{tree,functions:[{id:a,name:'same',root:rootA},{id:b,name:'same',root:rootB},{id:c,name:'free',root:rootC}],ownerByNode,halsteadOccurrences:[],diagnostics:[],presentation:{comments:[],unsafeCommentRanges:[],lineAnnotations:Array.from({length:6},(_,row)=>({row,contentEndIndex:row*2+1,endIndex:row*2+1}))}}};
+ return {fileId,source:{fileId,source:'x\nx\nx\nx\nx\nx'},diagnostics:[],analysis:{tree,functions:[{id:a,name:'same',root:rootA},{id:b,name:'same',root:rootB},{id:c,name:'free',root:rootC}],ownerByNode,halsteadOccurrences:[],cognitiveIncrements:[cross,rootA,outside].map(increment),diagnostics:[],presentation:{comments:[],unsafeCommentRanges:[],lineAnnotations:Array.from({length:6},(_,row)=>({row,contentEndIndex:row*2+1,endIndex:row*2+1}))}}};
 }
 test('ownership, row sums, partial metrics and discovery are independent',()=>{
  const f=manual(), [a,b,c]=f.analysis.functions.map(x=>x.id), d=diagnostic(f.fileId,a,['cognitive']), e=diagnostic(f.fileId,b,['cognitive']), x=diagnostic(f.fileId,null,[],true);

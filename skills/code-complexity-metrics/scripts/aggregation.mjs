@@ -75,7 +75,7 @@ function diagnosticKey(d) { return canonical({...d, affectedMetrics: [...d.affec
 function collect(analysis, fileId, source) {
   const invalidAnalysis = !analysis || !Array.isArray(analysis.functions)
     || !(analysis.ownerByNode instanceof Map) || !Array.isArray(analysis.diagnostics)
-    || !Array.isArray(analysis.halsteadOccurrences);
+    || !Array.isArray(analysis.halsteadOccurrences) || !Array.isArray(analysis.cognitiveIncrements);
   if (invalidAnalysis) throw Error('Invalid analysis contract');
 
   const starts = presentationStarts(analysis.presentation, source);
@@ -85,8 +85,10 @@ function collect(analysis, fileId, source) {
   const tree = analysis.tree;
   const rows = analysis.presentation.lineAnnotations.length;
   const ownerByNode = analysis.ownerByNode;
-  const seen = collectTreeScores(tree, ownerByNode, records, source.length, starts);
+  const increments = sumCognitiveIncrements(analysis.cognitiveIncrements);
+  const seen = collectTreeScores(tree, ownerByNode, records, source.length, starts, increments);
   validateFunctionRoots(ownerByNode, seen, records);
+  collectCognitiveIncrements(analysis.cognitiveIncrements, ownerByNode, records, seen);
   collectHalsteadOccurrences(analysis.halsteadOccurrences, ownerByNode, records, source, starts);
 
   if (!analysis.diagnostics.every(d => validDiagnostic(d, fileId, source, rows, records, starts))) {
@@ -113,13 +115,13 @@ function createFunctionRecords(functions, fileId) {
     if (invalidOrDuplicate) throw Error('Invalid or duplicate function');
 
     records.set(f.id, {
-      id: f.id, name: f.name, root: f.root, knownScore: zero(), byRow: new Map(), halsteadOccurrences: [],
+      id: f.id, name: f.name, root: f.root, knownScore: zero(), byRow: new Map(), halsteadOccurrences: [], cognitiveIncrements: [],
     });
   }
   return records;
 }
 
-function collectTreeScores(tree, ownerByNode, records, sourceLength, starts) {
+function collectTreeScores(tree, ownerByNode, records, sourceLength, starts, increments) {
   const seen = new Set();
   const stack = [tree];
   while (stack.length) {
@@ -130,6 +132,7 @@ function collectTreeScores(tree, ownerByNode, records, sourceLength, starts) {
     seen.add(node);
 
     const owner = validateScoredNode(node, ownerByNode, records, sourceLength, starts);
+    if ((increments.get(node) ?? 0) !== node.score.cognitive) throw Error('Cognitive increments do not match the node score');
     if (owner !== null && scoreKeys.some(key => node.score[key] !== 0)) {
       addNodeScore(records.get(owner), node);
     }
@@ -169,6 +172,27 @@ function validateFunctionRoots(ownerByNode, seen, records) {
     if (!seen.has(record.root) || ownerByNode.get(record.root) !== record.id) {
       throw Error('Function root is missing or has wrong owner');
     }
+  }
+}
+
+// The points of each node according to its increments; the shape of every increment is checked.
+function sumCognitiveIncrements(increments) {
+  const sums = new Map();
+  for (const increment of increments) {
+    const valid = increment && typeof increment === 'object' && increment.node && typeof increment.node === 'object'
+      && [increment.structural, increment.nesting].every(v => Number.isSafeInteger(v) && v >= 0)
+      && increment.structural + increment.nesting > 0 && typeof increment.inNestedFunction === 'boolean';
+    if (!valid) throw Error('Invalid Cognitive increment');
+    sums.set(increment.node, (sums.get(increment.node) ?? 0) + increment.structural + increment.nesting);
+  }
+  return sums;
+}
+
+function collectCognitiveIncrements(increments, ownerByNode, records, seen) {
+  for (const {node, structural, nesting, inNestedFunction} of increments) {
+    if (!seen.has(node)) throw Error('Invalid Cognitive increment');
+    const record = records.get(ownerByNode.get(node));
+    if (record) record.cognitiveIncrements.push({node, structural, nesting, inNestedFunction});
   }
 }
 
@@ -344,6 +368,8 @@ function projectRecord(record, index) {
   record.metrics = zero();
   for (const score of record.byRow.values()) add(record.metrics, score);
   record.halsteadOccurrences = record.halsteadOccurrences.filter(event => !masks.has(event.range.startPosition.row + 1));
+  record.cognitiveIncrements = record.cognitiveIncrements.filter(({node}) => !masks.has(node.startPosition.row + 1))
+    .map(({node, ...rest}) => ({type: node.type, row: node.startPosition.row + 1, ...rest}));
   record.halstead = summarizeHalstead(record.halsteadOccurrences);
 }
 

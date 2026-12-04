@@ -1,11 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {parse} from '../scripts/parser.mjs';
-import {analyze} from '../scripts/analyzers/rust/analyze.mjs';
+import {analyze as analyzeRust} from '../scripts/analyzers/rust/analyze.mjs';
+import {assertIncrementSums} from './cognitive-increments.mjs';
 import {prepare} from '../scripts/analyzers/rust/analyze-ast.mjs';
 import {cognitive} from '../scripts/analyzers/rust/cognitive.mjs';
 
 const walk=n=>[n,...n.children.flatMap(walk)];
+// Every analysis of this file also proves that the increments add up to the score of each function.
+const analyze=(...args)=>assertIncrementSums(analyzeRust(...args));
 // Propagation, binding and macros add zero; nested controls add 1+depth.
 const cognitiveCases=[
  ['propagation','fn f(){load()?;}',0,[['try_expression',[0]]]],

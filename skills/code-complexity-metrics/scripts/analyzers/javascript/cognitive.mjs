@@ -1,3 +1,4 @@
+import {addCognitive} from '../contracts.mjs';
 const functions = new Set(['function_expression', 'function_declaration', 'generator_function', 'generator_function_declaration', 'arrow_function', 'method_definition']);
 const loops = new Set(['for_statement', 'for_in_statement', 'while_statement', 'do_statement']);
 const operator = node => node.children.find(child => child.field === 'operator');
@@ -5,28 +6,30 @@ const isLogical = node => node.type === 'binary_expression' && ['&&', '||'].incl
 
 export function cognitive(prepared) {
   const roots = new Set(prepared.functions.map(fn => fn.root));
-  function visit(node, depth = 0, sequence = null, elseIf = false) {
+  function visit(node, depth = 0, sequence = null, elseIf = false, inside = false) {
     const isFunction = functions.has(node.type);
     const localDepth = isFunction ? (roots.has(node) ? 0 : depth + 1) : depth;
-    if (node.type === 'if_statement') node.score.cognitive += elseIf ? 1 : 1 + localDepth;
-    if (loops.has(node.type) || ['switch_statement', 'catch_clause', 'ternary_expression'].includes(node.type)) node.score.cognitive += 1 + localDepth;
-    if (node.type === 'else_clause' && !node.children.some(child => child.type === 'if_statement')) node.score.cognitive++;
-    if (['break_statement', 'continue_statement'].includes(node.type) && node.children.some(child => child.type === 'statement_identifier')) node.score.cognitive++;
+    const nested = inside || (isFunction && !roots.has(node));
+    const add = (target, structural, nesting) => addCognitive(prepared, target, structural, nesting, nested);
+    if (node.type === 'if_statement') add(node, 1, elseIf ? 0 : localDepth);
+    if (loops.has(node.type) || ['switch_statement', 'catch_clause', 'ternary_expression'].includes(node.type)) add(node, 1, localDepth);
+    if (node.type === 'else_clause' && !node.children.some(child => child.type === 'if_statement')) add(node, 1, 0);
+    if (['break_statement', 'continue_statement'].includes(node.type) && node.children.some(child => child.type === 'statement_identifier')) add(node, 1, 0);
 
     if (isLogical(node)) {
       const state = sequence || {last: null};
       for (const child of node.children) {
         if (child === operator(node)) {
-          if (state.last !== child.type) child.score.cognitive++;
+          if (state.last !== child.type) add(child, 1, 0);
           state.last = child.type;
         } else {
-          visit(child, localDepth, state);
+          visit(child, localDepth, state, false, nested);
         }
       }
       return;
     }
     if (node.type === 'parenthesized_expression' && sequence) {
-      for (const child of node.children) visit(child, localDepth, sequence);
+      for (const child of node.children) visit(child, localDepth, sequence, false, nested);
       return;
     }
     for (const child of node.children) {
@@ -39,7 +42,7 @@ export function cognitive(prepared) {
       if (node.type === 'ternary_expression' && ['consequence', 'alternative'].includes(child.field)) nestedBody = true;
       const childDepth = (methodName ? depth : localDepth) + (nestedBody ? 1 : 0);
       const childIsElseIf = node.type === 'else_clause' && child.type === 'if_statement';
-      visit(child, childDepth, null, childIsElseIf);
+      visit(child, childDepth, null, childIsElseIf, methodName ? inside : nested);
     }
   }
   visit(prepared.tree);

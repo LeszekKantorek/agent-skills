@@ -11,6 +11,8 @@ export async function productionCognitive(source, language) {
   const result = aggregate([{fileId, source: {fileId, source}, analysis, diagnostics: []}]);
   assert.equal(result.functions.length, 1, source);
   assert.equal(result.diagnostics.length, 0, source);
-  return result.functions[0].metrics.cognitive;
+  const [record] = result.functions;
+  assert.equal(record.cognitiveIncrements.reduce((sum, i) => sum + i.structural + i.nesting, 0), record.metrics.cognitive, source);
+  return record.metrics.cognitive;
  } finally { p.dispose(); }
 }
