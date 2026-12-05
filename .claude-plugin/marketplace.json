@@ -1,6 +1,6 @@
 {
   "name": "leszekkantorek-agent-skills",
-  "description": "Agent skills for writing concise, executable skills and measuring code complexity.",
+  "description": "Agent skills for writing concise, executable skills and for measuring, reviewing and refactoring code complexity.",
   "owner": {
     "name": "Leszek Kantorek",
     "url": "https://github.com/LeszekKantorek"
@@ -9,7 +9,7 @@
     {
       "name": "agent-skills",
       "source": "./",
-      "description": "Create concise, executable agent skills and measure the complexity of Rust and JavaScript functions.",
+      "description": "Create concise, executable agent skills, and measure, triage, review and refactor the complexity of Rust and JavaScript functions.",
       "version": "2.2.0",
       "author": {
         "name": "Leszek Kantorek",

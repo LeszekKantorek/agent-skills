@@ -11,9 +11,11 @@
     },
     {
       "title": "Code analysis",
-      "description": "Measure the complexity of functions in source code.",
+      "description": "Measure, review and refactor the complexity of functions in source code.",
       "skills": [
-        "code-complexity-metrics"
+        "code-complexity-metrics",
+        "complexity-review",
+        "complexity-refactoring"
       ]
     }
   ]
