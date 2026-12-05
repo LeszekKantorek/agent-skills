@@ -137,3 +137,14 @@ test('--explain of a large file does not slow down with the number of functions'
   assert.equal(result.status, 0, result.error?.message ?? result.stderr);
   assert.match(result.stdout, /^## f5999 — big\.js:23997:1$/m);
 }));
+
+test('explain fences a block with more backticks than the longest run in the source',async()=>{
+ const dir=await mkdtemp(path.join(os.tmpdir(),'metrics-'));
+ try {
+  await writeFile(path.join(dir,'a.js'),'function f(a){\n const s="````";\n return a ? s : "";\n}');
+  const r=run(dir,'--path','a.js','--explain'); assert.equal(r.status,0,r.stderr);
+  assert.match(r.stdout,/\n`````javascript\n/);
+  assert.match(r.stdout,/\n`````\n\n/);
+  assert.doesNotMatch(r.stdout,/\n```javascript\n/);
+ } finally {await rm(dir,{recursive:true,force:true})}
+});

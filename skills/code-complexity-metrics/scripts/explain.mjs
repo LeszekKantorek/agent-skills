@@ -70,12 +70,9 @@ function sourceLines(fileId, aggregate) {
   return {lines, separators};
 }
 
-// `diagnosticLabel` gives the one-line text of a diagnostic; markdown() passes globalDiagnosticText.
-export function renderExplain(record, aggregate, layouts, diagnosticLabel) {
-  const presentation = aggregate.presentation.get(record.fileId);
-  const halsteadRows = halsteadDeltasByRow(record.halsteadOccurrences);
-  if (!layouts.has(record.fileId)) layouts.set(record.fileId, sourceLines(record.fileId, aggregate));
-  const {lines, separators} = layouts.get(record.fileId);
+// The rows shown for a function in runs of consecutive rows: the rows of the
+// function and every row with a contribution or an error.
+function rowGroups(record, halsteadRows) {
   const rows = new Set();
   for (let row = record.rootRange.startPosition.row + 1; row <= record.rootRange.endPosition.row + 1; row++) rows.add(row);
   for (const row of record.byRow.keys()) rows.add(row);
@@ -87,6 +84,24 @@ export function renderExplain(record, aggregate, layouts, diagnosticLabel) {
     if (last && row === last.at(-1) + 1) last.push(row);
     else groups.push([row]);
   }
+  return groups;
+}
+
+// A Markdown code block, fenced by more backticks than the longest run in `content`.
+function codeBlock(content, language) {
+  let longest = 0;
+  for (const match of content.matchAll(/`+/g)) longest = Math.max(longest, match[0].length);
+  const fence = '`'.repeat(Math.max(3, longest + 1));
+  return `${fence}${language}\n${content}\n${fence}\n\n`;
+}
+
+// `diagnosticLabel` gives the one-line text of a diagnostic; markdown() passes globalDiagnosticText.
+export function renderExplain(record, aggregate, layouts, diagnosticLabel) {
+  const presentation = aggregate.presentation.get(record.fileId);
+  const halsteadRows = halsteadDeltasByRow(record.halsteadOccurrences);
+  if (!layouts.has(record.fileId)) layouts.set(record.fileId, sourceLines(record.fileId, aggregate));
+  const {lines, separators} = layouts.get(record.fileId);
+  const language = record.fileId.endsWith('.rs') ? 'rust' : 'javascript';
   // Rows under a diagnostic have no computed contribution; other rows keep theirs.
   function rowValues(row) {
     const masked = record.errorRows?.has(row) ?? false;
@@ -109,19 +124,14 @@ export function renderExplain(record, aggregate, layouts, diagnosticLabel) {
     return errors ? ` // error: ${[...new Set(errors.map(diagnosticLabel))].join('; ')}` : '';
   }
   let output = '';
-  for (const group of groups) {
+  for (const group of rowGroups(record, halsteadRows)) {
     const entries = group.map((row, index) => ({
       fragment: lines[row - 1],
       values: annotatable(row) ? rowValues(row) : null,
       error: rowError(row),
       separator: index < group.length - 1 ? separators[row - 1] : '',
     }));
-    const content = renderExplainTable(entries, explainColumns);
-    let longest = 0;
-    for (const match of content.matchAll(/`+/g)) longest = Math.max(longest, match[0].length);
-    const fence = '`'.repeat(Math.max(3, longest + 1));
-    const language = record.fileId.endsWith('.rs') ? 'rust' : 'javascript';
-    output += `${fence}${language}\n${content}\n${fence}\n\n`;
+    output += codeBlock(renderExplainTable(entries, explainColumns), language);
     for (const [index, row] of group.entries()) {
       const {values, error} = entries[index];
       if (!values) {
