@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp, writeFile, readdir, readFile, symlink, link, rm, lstat, readlink, mkdir, stat} from 'node:fs/promises';
+import {mkdtemp, writeFile, readdir, readFile, symlink, link, rm, lstat, readlink, mkdir, stat, realpath} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import {pathToFileURL, fileURLToPath} from 'node:url';
@@ -211,4 +211,128 @@ test('a reader that closes the pipe early ends the CLI quietly', withDirectory(a
   const [code] = await new Promise(resolve => child.once('close', (...args) => resolve(args)));
   assert.equal(stderr, '');
   assert.equal(code, 0);
+}));
+// The temporary directory is resolved first: a short 8.3 name in TEMP would hide the
+// junction case from the alias check (a known gap, see the refactoring list).
+const withInputFile = body => async t => {
+  const dir = await mkdtemp(path.join(await realpath(os.tmpdir()), 'output-paths-'));
+  try { await writeFile(path.join(dir, 'a.js'), 'function f(){}'); await body(dir, t); }
+  finally { await rm(dir, {recursive: true, force: true}); }
+};
+// Creates a symbolic link, or skips the test where links need a privilege.
+const linkOrSkip = async (t, target, file, type) => {
+  try { await symlink(target, file, type); return true; }
+  catch (error) { if (['EPERM', 'EACCES'].includes(error.code)) { t.skip('symbolic links unavailable'); return false; } throw error; }
+};
+const noTemporaries = async dir => assert.equal((await readdir(dir)).some(name => name.endsWith('.tmp')), false);
+const preloadScript = async (dir, name, source) => {
+  const file = path.join(dir, name);
+  await writeFile(file, `import fs from 'node:fs'; import { syncBuiltinESMExports } from 'node:module'; ${source} syncBuiltinESMExports();`);
+  return ['--import', pathToFileURL(file).href];
+};
+
+test('an output path ending in a separator is refused on every platform', withInputFile(async dir => {
+  for (const target of ['report.json/', ...(process.platform === 'win32' ? ['report.json\\'] : [])]) {
+    const r = run(dir, ['--path', 'a.js', '--output', target]);
+    assert.equal(r.status, 1); assert.equal(r.stdout, ''); assert.equal(r.stderr, 'Output is not a regular file\n');
+    await assert.rejects(lstat(path.join(dir, 'report.json')), {code: 'ENOENT'});
+  }
+}));
+
+test('a directory is not an output file', withInputFile(async dir => {
+  await mkdir(path.join(dir, 'sub'));
+  for (const target of ['sub', 'sub/..', '.']) {
+    const r = run(dir, ['--path', 'a.js', '--output', target]);
+    assert.equal(r.status, 1, target); assert.equal(r.stdout, ''); assert.equal(r.stderr, 'Output is not a regular file\n');
+  }
+}));
+
+test('a missing output directory is an error from realpath', withInputFile(async dir => {
+  const r = run(dir, ['--path', 'a.js', '--output', path.join('missing', 'report.json')]);
+  assert.equal(r.status, 1); assert.equal(r.stdout, '');
+  assert.match(r.stderr, /^ENOENT: no such file or directory, realpath '.*missing'\n$/);
+  await assert.rejects(lstat(path.join(dir, 'missing')), {code: 'ENOENT'});
+}));
+
+test('an output path through a file writes nothing', withInputFile(async dir => {
+  const r = run(dir, ['--path', 'a.js', '--output', 'a.js/report.json']);
+  assert.equal(r.status, 1); assert.equal(r.stdout, '');
+  // The message comes from the file system: lstat on POSIX, opening the temporary file on Windows.
+  assert.match(r.stderr, /^(ENOENT|ENOTDIR): /);
+  assert.equal(await readFile(path.join(dir, 'a.js'), 'utf8'), 'function f(){}');
+  await noTemporaries(dir);
+}));
+
+test('an output link loop is refused and kept', withInputFile(async (dir, t) => {
+  if (!await linkOrSkip(t, 'loop.json', path.join(dir, 'loop.json'), 'file')) return;
+  const r = run(dir, ['--path', 'a.js', '--output', 'loop.json']);
+  assert.equal(r.status, 1); assert.equal(r.stdout, ''); assert.equal(r.stderr, 'Too many output symbolic links\n');
+  assert.equal(await readlink(path.join(dir, 'loop.json')), 'loop.json');
+  await noTemporaries(dir);
+}));
+
+test('an output reached through a chain of links replaces the last target and keeps the links', withInputFile(async (dir, t) => {
+  await writeFile(path.join(dir, 'final.json'), 'old');
+  if (!await linkOrSkip(t, 'final.json', path.join(dir, 'second.json'), 'file')) return;
+  await symlink('second.json', path.join(dir, 'first.json'), 'file');
+  const r = run(dir, ['--path', 'a.js', '--output', 'first.json']);
+  assert.equal(r.status, 0, r.stderr); assert.equal(r.stdout, '');
+  assert.equal(JSON.parse(await readFile(path.join(dir, 'final.json'), 'utf8')).functions[0].name, 'f');
+  assert.equal(await readlink(path.join(dir, 'first.json')), 'second.json');
+  assert.equal(await readlink(path.join(dir, 'second.json')), 'final.json');
+}));
+
+test('an input link loop stops the output check', withInputFile(async (dir, t) => {
+  if (!await linkOrSkip(t, 'loop.js', path.join(dir, 'loop.js'), 'file')) return;
+  const r = run(dir, ['--path', 'a.js', '--path', 'loop.js', '--output', 'report.json']);
+  assert.equal(r.status, 1); assert.equal(r.stdout, '');
+  assert.match(r.stderr, /^loop\.js: read-error: ELOOP/m);
+  assert.match(r.stderr, /^Too many symbolic links in input path$/m);
+  await assert.rejects(lstat(path.join(dir, 'report.json')), {code: 'ENOENT'});
+}));
+
+test('a dot-dot typed after a directory link follows the platform', withInputFile(async (dir, t) => {
+  const other = path.join(dir, 'other'), sub = path.join(other, 'sub'), work = path.join(dir, 'work');
+  await mkdir(other); await mkdir(sub); await mkdir(work);
+  await writeFile(path.join(work, 'a.js'), 'function f(){}');
+  if (!await linkOrSkip(t, sub, path.join(work, 'alias'), 'dir')) return;
+  const r = run(work, ['--path', 'a.js', '--output', 'alias/../third.json']);
+  assert.equal(r.status, 0, r.stderr); assert.equal(r.stdout, '');
+  // POSIX resolves '..' after the link, as open() does; Windows removes 'alias/..' first, as CreateFile does.
+  const [written, untouched] = process.platform === 'win32' ? [work, other] : [other, work];
+  assert.equal(JSON.parse(await readFile(path.join(written, 'third.json'), 'utf8')).functions[0].name, 'f');
+  await assert.rejects(lstat(path.join(untouched, 'third.json')), {code: 'ENOENT'});
+}));
+
+test('a missing input cannot be created through a junction', {skip: process.platform !== 'win32'}, withInputFile(async dir => {
+  await mkdir(path.join(dir, 'real'));
+  await symlink(path.join(dir, 'real'), path.join(dir, 'junction'), 'junction');
+  const r = run(dir, ['--path', 'a.js', '--path', 'real/missing.js', '--output', 'junction/missing.js']);
+  assert.equal(r.status, 1); assert.equal(r.stdout, '');
+  assert.match(r.stderr, /^Output aliases an input file$/m);
+  await assert.rejects(lstat(path.join(dir, 'real', 'missing.js')), {code: 'ENOENT'});
+}));
+
+test('an output file that appears during publication is kept', withInputFile(async dir => {
+  const target = path.join(dir, 'report.json');
+  const args = await preloadScript(dir, 'appear.mjs', `const open = fs.promises.open; fs.promises.open = async (...a) => { const handle = await open(...a); const close = handle.close.bind(handle); handle.close = async () => { await close(); fs.writeFileSync(${JSON.stringify(target)}, 'other writer'); }; return handle; };`);
+  const r = run(dir, ['--path', 'a.js', '--output', 'report.json'], args);
+  assert.equal(r.status, 1); assert.equal(r.stdout, ''); assert.equal(r.stderr, 'Output changed during publication\n');
+  assert.equal(await readFile(target, 'utf8'), 'other writer');
+  await noTemporaries(dir);
+}));
+
+test('file identity that the system cannot give stops the output', withInputFile(async dir => {
+  await writeFile(path.join(dir, 'report.json'), 'old');
+  const zero = await preloadScript(dir, 'zero.mjs', `const stat = fs.promises.stat; fs.promises.stat = async (file, options) => { const info = await stat(file, options); if (options?.bigint) info.ino = 0n; return info; };`);
+  let r = run(dir, ['--path', 'a.js', '--output', 'report.json'], zero);
+  assert.equal(r.status, 1); assert.equal(r.stderr, 'Cannot establish file identity\n');
+  const denied = await preloadScript(dir, 'denied.mjs', `const stat = fs.promises.stat; fs.promises.stat = async (file, options) => { if (options?.bigint && String(file).endsWith('a.js')) throw Object.assign(Error('forced stat failure'), {code: 'EACCES'}); return stat(file, options); };`);
+  r = run(dir, ['--path', 'a.js', '--output', 'report.json'], denied);
+  assert.equal(r.status, 1); assert.equal(r.stderr, 'Cannot establish input identity: forced stat failure\n');
+  const lstatDenied = await preloadScript(dir, 'lstat.mjs', `const lstat = fs.promises.lstat; fs.promises.lstat = async (file, ...rest) => { if (String(file).endsWith('a.js')) throw Object.assign(Error('forced lstat failure'), {code: 'EACCES'}); return lstat(file, ...rest); };`);
+  r = run(dir, ['--path', 'a.js', '--output', 'report.json'], lstatDenied);
+  assert.equal(r.status, 1); assert.equal(r.stderr, 'forced lstat failure\n');
+  assert.equal(await readFile(path.join(dir, 'report.json'), 'utf8'), 'old');
+  await noTemporaries(dir);
 }));

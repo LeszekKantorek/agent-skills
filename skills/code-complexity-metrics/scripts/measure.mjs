@@ -159,6 +159,10 @@ async function prospectivePath(file) {
   return normalized(current);
 }
 
+// The file the report replaces: the real path of the directory and the last
+// component followed through symbolic links, which may dangle. Unlike
+// prospectivePath, which gives inputs a key for comparison, it leaves '..' to the
+// file system, fails on a missing directory and keeps the real spelling.
 async function resolveDestination(target) {
   // Keep '..' intact until the filesystem has followed preceding symlinks.
   const drive = process.platform === 'win32' && /^[a-z]:/i.test(target) && !path.isAbsolute(target) ? target.slice(0, 2) : '';
