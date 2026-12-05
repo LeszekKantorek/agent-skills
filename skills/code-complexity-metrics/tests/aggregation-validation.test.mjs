@@ -196,3 +196,57 @@ test('R09 malformed global diagnostics preserve valid global and independent fil
  assert.deepEqual(wrongContainer.diagnostics,[{code:'invalid-analysis-contract',category:'internal',message:'Invalid global diagnostic',fileId:null,range:null,owner:null,affectedMetrics:[],affectsFunctionDiscovery:true}]);
  assert.equal(wrongContainer.functionDiscoveryComplete,false);
 });
+test('presentation content cannot end between CR and LF', async () => {
+  const source = 'function f(){}\r\nlet a;';
+  assert.equal(aggregate([await sourceFile(source)]).files[0].analyzed, true);
+  const f = await sourceFile(source), first = f.analysis.presentation.lineAnnotations[0];
+  assert.equal(first.contentEndIndex, 14);
+  first.contentEndIndex = 15; first.endIndex = null;
+  assert.equal(aggregate([f]).files[0].analyzed, false);
+});
+
+test('presentation content of one row cannot hold an LF', () => {
+  const fileId = 'C:/f.js', id = JSON.stringify([fileId, 0]), position = column => ({row: 0, column});
+  const root = {type: 'function_declaration', field: null, isNamed: true, startIndex: 0, endIndex: 1, startPosition: position(0), endPosition: position(1), children: [], score: {cognitive: 1}};
+  const input = lineAnnotations => ({fileId, source: {fileId, source: 'f\n\n'}, diagnostics: [], analysis: {tree: root, functions: [{id, name: 'f', root}], ownerByNode: new Map([[root, id]]), halsteadOccurrences: [], treeFacts: noTreeFacts(id), cognitiveIncrements: [{node: root, structural: 1, nesting: 0, inNestedFunction: false}], diagnostics: [], presentation: {comments: [], unsafeCommentRanges: [], lineAnnotations}}});
+  assert.equal(aggregate([input([{row: 0, contentEndIndex: 1, endIndex: 1}, {row: 1, contentEndIndex: 2, endIndex: null}, {row: 2, contentEndIndex: 3, endIndex: 3}])]).files[0].analyzed, true);
+  assert.equal(aggregate([input([{row: 0, contentEndIndex: 2, endIndex: null}, {row: 1, contentEndIndex: 3, endIndex: 3}])]).files[0].analyzed, false);
+});
+
+test('a diagnostic row cannot start between CR and LF', async () => {
+  const source = 'function f(){\r\nlet x = = 1;}';
+  const f = await sourceFile(source);
+  delete f.analysis.presentation.lineAnnotations[0].contentEndIndex;
+  f.analysis.diagnostics[0].range = {startIndex: 14, endIndex: 14, startPosition: {row: 1, column: 0}, endPosition: {row: 1, column: 0}};
+  assert.deepEqual(aggregate([f]).diagnostics.map(d => d.category), ['internal']);
+  const g = await sourceFile(source);
+  delete g.analysis.presentation.lineAnnotations[0].contentEndIndex;
+  g.analysis.diagnostics[0].range = {startIndex: 15, endIndex: 16, startPosition: {row: 1, column: 0}, endPosition: {row: 1, column: 1}};
+  assert.deepEqual(aggregate([g]).diagnostics.map(d => d.category).sort(), ['internal', 'parse']);
+});
+
+test('a diagnostic range cannot end past the source when presentation is rejected', async () => {
+  const source = 'function f(){let x = = 1;}';
+  const f = await sourceFile(source);
+  delete f.analysis.presentation.lineAnnotations[0].contentEndIndex;
+  const end = source.length + 5;
+  f.analysis.diagnostics[0].range = {startIndex: 0, endIndex: end, startPosition: {row: 0, column: 0}, endPosition: {row: 0, column: end}};
+  assert.deepEqual(aggregate([f]).diagnostics.map(d => d.category), ['internal']);
+});
+
+test('only input, internal and unsupported-language without source may lack a range', async () => {
+  const unlocated = {code: 'unsupported-language', category: 'unsupported', message: 'Unsupported language', range: null, owner: null, affectedMetrics: [], affectsFunctionDiscovery: true};
+  const f = await sourceFile('function f(){}');
+  f.diagnostics.push({...unlocated, fileId: f.fileId});
+  assert.equal(aggregate([f]).diagnostics.filter(d => d.code === 'unsupported-language').length, 0);
+  const g = {fileId: 'C:/g.xyz', source: null, analysis: null, diagnostics: [{...unlocated, fileId: 'C:/g.xyz'}]};
+  assert.equal(aggregate([g]).diagnostics.filter(d => d.code === 'unsupported-language').length, 1);
+});
+
+test('a diagnostic with an unknown category is rejected', async () => {
+  const f = await sourceFile('function f(){let x = = 1;}');
+  f.analysis.diagnostics[0].category = 'style';
+  const r = aggregate([f]);
+  assert.equal(r.files[0].analyzed, false);
+  assert.equal(r.diagnostics.some(d => d.category === 'style'), false);
+});
