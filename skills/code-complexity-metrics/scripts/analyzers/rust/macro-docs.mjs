@@ -1,4 +1,5 @@
 import ts from '../../../vendor/tree-sitter/tree-sitter.js';
+import {readProbe} from './macro-arguments.mjs';
 
 // Build an independent syntax probe from CST document markers. Nested macro
 // invocations and macro definitions are analyzed at their own boundaries.
@@ -28,6 +29,17 @@ export function collectExpressionDocs(node, offset, positions, macroBoundaries) 
     }
   }
 }
+// A doc comment on an expression becomes trivia; elsewhere an outer or inner doc attribute.
+function docReplacement(marker, onExpression) {
+  if (onExpression) return '/* doc */';
+  return marker.type==='outer_doc_comment_marker' ? '#[doc=""]\n' : '#![doc=""]\n';
+}
+// The token tree of `m!…`, when the probe body is that invocation and the tree spans the text.
+function probeTokenTree(root, start, length) {
+  const fn=root.namedChild(0), body=fn?.childForFieldName('body'), stmt=body?.namedChildren[0], macro=stmt?.namedChildren[0], token=macro?.children.find(n=>n.type==='token_tree');
+  if(root.namedChildCount!==1||body?.namedChildCount!==1||macro?.type!=='macro_invocation'||!token||token.startIndex!==start||token.endIndex!==start+length) return null;
+  return token;
+}
 // Build an independent syntax probe from CST document markers. Nested macro
 // invocations and macro definitions are analyzed at their own boundaries.
 export function docAttributeProbe(language, tokenTree, source, offset, validate, expressionDocs = new Set(), macroBoundaries = []) {
@@ -35,7 +47,7 @@ export function docAttributeProbe(language, tokenTree, source, offset, validate,
   function visit(node) {
     if (node.type.endsWith('_comment')) {
       const marker=node.namedChildren.find(n=>n.type==='outer_doc_comment_marker'||n.type==='inner_doc_comment_marker');
-      if (marker) replacements.push({start:node.startIndex+offset,end:node.endIndex+offset,text:expressionDocs.has(node.startIndex+offset)?'/* doc */':marker.type==='outer_doc_comment_marker'?'#[doc=""]\n':'#![doc=""]\n'});
+      if (marker) replacements.push({start:node.startIndex+offset,end:node.endIndex+offset,text:docReplacement(marker,expressionDocs.has(node.startIndex+offset))});
       return;
     }
     if (macroBoundaries.some(([a,b]) => node.startIndex+offset>=a && node.endIndex+offset<=b)) return;
@@ -45,13 +57,9 @@ export function docAttributeProbe(language, tokenTree, source, offset, validate,
   if(!replacements.length) return true;
   let text=source.slice(start,end);
   for(const r of replacements.reverse()) text=text.slice(0,r.start-start)+r.text+text.slice(r.end-start);
-  const prefix='fn __doc_probe(){m!', suffix=';}'; const parser=new ts.Parser(); let tree;
-  try {
-    parser.setLanguage(language); tree=parser.parse(prefix+text+suffix);
-    const root=tree.rootNode, bad=n=>n.type==='ERROR'||n.isMissing||n.children.some(bad);
-    if(bad(root)) return false;
-    const fn=root.namedChild(0), body=fn?.childForFieldName('body'), stmt=body?.namedChildren[0], macro=stmt?.namedChildren[0], token=macro?.children.find(n=>n.type==='token_tree');
-    if(root.namedChildCount!==1||body?.namedChildCount!==1||macro?.type!=='macro_invocation'||!token||token.startIndex!==prefix.length||token.endIndex!==prefix.length+text.length) return false;
-    return validate(token,prefix+text+suffix,0);
-  } finally { tree?.delete(); parser.delete(); }
+  const prefix='fn __doc_probe(){m!', probe=prefix+text+';}';
+  return readProbe(language, probe, root => {
+    const token=probeTokenTree(root, prefix.length, text.length);
+    return token ? validate(token,probe,0) : false;
+  }) ?? false;
 }

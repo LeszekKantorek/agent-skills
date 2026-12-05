@@ -1,15 +1,10 @@
-import ts from '../../../vendor/tree-sitter/tree-sitter.js';
-import {parseMacroArguments, hasMetavariable} from './macro-arguments.mjs';
+import {parseMacroArguments, hasMetavariable, readProbe} from './macro-arguments.mjs';
 
 const prefix = 'fn __fragment(){ match __value {\n';
 const suffix = '\n=> () } }';
 
 const isComment = node => node.type.endsWith('_comment');
 const isSignificant = node => !isComment(node);
-
-function hasInvalidSyntax(node) {
-  return node.type === 'ERROR' || node.isMissing || node.children.some(hasInvalidSyntax);
-}
 
 function onlySignificantNamedChild(node) {
   const children = node?.namedChildren.filter(isSignificant);
@@ -21,7 +16,7 @@ function isCandidateSeparator(tokens, index) {
 }
 
 function parseProbeArm(root, wrapped, fragmentEnd) {
-  if (hasInvalidSyntax(root) || root.namedChildCount !== 1 || root.endIndex !== wrapped.length) return null;
+  if (root.namedChildCount !== 1 || root.endIndex !== wrapped.length) return null;
 
   const fn = root.namedChild(0);
   const statement = onlySignificantNamedChild(fn.childForFieldName('body'));
@@ -67,12 +62,8 @@ function isStructuralPattern(node) {
 function recoverPattern(language, content, patternStart, expressionText, expressionStart, copy) {
   const wrapped = prefix + content + suffix;
   const fragmentEnd = prefix.length + content.length;
-  const parser = new ts.Parser();
-  let tree;
-  try {
-    parser.setLanguage(language);
-    tree = parser.parse(wrapped);
-    const probe = parseProbeArm(tree.rootNode, wrapped, fragmentEnd);
+  return readProbe(language, wrapped, root => {
+    const probe = parseProbeArm(root, wrapped, fragmentEnd);
     if (!probe || !coversFragment(wrapped, fragmentEnd, probe)) return null;
 
     const {pattern} = probe;
@@ -87,10 +78,7 @@ function recoverPattern(language, content, patternStart, expressionText, express
     recovered.push(copy(actual[0], 'pattern', shift));
     if (guard) recovered.push(copy(guard, 'guard', shift));
     return recovered;
-  } finally {
-    tree?.delete();
-    parser.delete();
-  }
+  });
 }
 
 // Try each eligible separator in token order. The match wrapper is only a

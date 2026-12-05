@@ -1,25 +1,37 @@
-import ts from '../../../vendor/tree-sitter/tree-sitter.js';
-import {parseMacroArguments, hasMetavariable} from './macro-arguments.mjs';
+import {parseMacroArguments, hasMetavariable, readProbe} from './macro-arguments.mjs';
+
+const armPrefix = 'fn __fragment(){ match __value { ', armSuffix = ' => () } }';
+const significant = nodes => nodes?.filter(n => !n.type.endsWith('_comment'));
+const only = nodes => nodes?.length === 1 ? nodes[0] : null;
+
+// The `match __value { … }` of the probe, when it is the probe's only item.
+function probeMatch(root, length) {
+  const fn = root.namedChild(0), expression = only(significant(fn?.childForFieldName('body')?.namedChildren));
+  const match = expression?.type === 'expression_statement' ? expression.namedChild(0) : expression;
+  const isProbe = root.namedChildCount === 1 && root.endIndex === length && fn?.type === 'function_item' &&
+    match?.type === 'match_expression' && match.childForFieldName('value')?.text === '__value';
+  return isProbe ? match : null;
+}
+
+// The pattern of the only arm, when it spans the content and the arm is `<pattern> => ()`.
+function armPattern(match, contentEnd) {
+  const arm = only(significant(match.childForFieldName('body')?.namedChildren));
+  const pat = arm?.childForFieldName('pattern'), value = arm?.childForFieldName('value');
+  const parts = significant(arm?.children);
+  if (arm?.type !== 'match_arm' || !pat || pat.childForFieldName('condition') || pat.startIndex !== armPrefix.length || pat.endIndex !== contentEnd || hasMetavariable(pat)) return null;
+  const isUnitArm = value?.type === 'unit_expression' && parts?.length === 3 && parts[0].id === pat.id &&
+    parts[1].type === '=>' && parts[1].startIndex === contentEnd + 1 && parts[2].id === value.id;
+  return isUnitArm ? pat : null;
+}
 
 // Probe patterns independently; the synthetic match never enters the AST.
 function pattern(language, content, start, copy) {
-  const prefix = 'fn __fragment(){ match __value { ', suffix = ' => () } }';
-  const parser = new ts.Parser(); let tree;
-  try {
-    parser.setLanguage(language); tree = parser.parse(prefix + content + suffix);
-    const bad = n => n.type === 'ERROR' || n.isMissing || n.children.some(bad);
-    const fn = tree.rootNode.namedChild(0), body = fn?.childForFieldName('body');
-    const items = body?.namedChildren.filter(n => !n.type.endsWith('_comment'));
-    const expression = items?.length === 1 ? items[0] : null;
-    const match = expression?.type === 'expression_statement' ? expression.namedChild(0) : expression;
-    const block = match?.childForFieldName('body');
-    const arms = block?.namedChildren.filter(n => !n.type.endsWith('_comment'));
-    const arm = arms?.length === 1 ? arms[0] : null, pat = arm?.childForFieldName('pattern');
-    const value = arm?.childForFieldName('value');
-    const parts = arm?.children.filter(n => !n.type.endsWith('_comment'));
-    if (bad(tree.rootNode) || tree.rootNode.namedChildCount !== 1 || tree.rootNode.endIndex !== prefix.length + content.length + suffix.length || fn?.type !== 'function_item' || match?.type !== 'match_expression' || match.childForFieldName('value')?.text !== '__value' || arm?.type !== 'match_arm' || !pat || pat.childForFieldName('condition') || pat.startIndex !== prefix.length || pat.endIndex !== prefix.length + content.length || hasMetavariable(pat) || value?.type !== 'unit_expression' || parts?.length !== 3 || parts[0].id !== pat.id || parts[1].type !== '=>' || parts[1].startIndex !== prefix.length + content.length + 1 || parts[2].id !== value.id) return null;
-    return copy(pat, 'pattern', start - prefix.length);
-  } finally { tree?.delete(); parser.delete(); }
+  const text = armPrefix + content + armSuffix;
+  return readProbe(language, text, root => {
+    const match = probeMatch(root, text.length);
+    const pat = match && armPattern(match, armPrefix.length + content.length);
+    return pat ? copy(pat, 'pattern', start - armPrefix.length) : null;
+  });
 }
 
 function readExpression(language, source, start, end, copy = (_node, field) => field) {
