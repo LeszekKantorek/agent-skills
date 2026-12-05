@@ -25,36 +25,36 @@ export const escapeControls = value => value.replace(controlCharacters, char => 
   return `\\u${char.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}`;
 });
 
+// Only strip namespace prefixes whose ordinary Windows equivalents are known.
+function ordinaryWindowsPath(value) {
+  return value.replace(/^\\\\\?\\UNC\\([^\\]+)\\([^\\]+)(?=\\|$)/i, '\\\\$1\\$2')
+    .replace(/^\\\\\?\\([a-z]:\\)/i, '$1');
+}
+// A file that does not exist (a read error) is resolved through its nearest existing
+// ancestor, with the remaining segments appended.
+function realLocation(value) {
+  const rest = [];
+  for (let current = value; ; current = path.dirname(current)) {
+    try { return path.join(realpathSync(current), ...rest); } catch { /* try the parent */ }
+    if (path.dirname(current) === current) throw Error('no existing ancestor');
+    rest.unshift(path.basename(current));
+  }
+}
+// The path of `fileId` relative to `cwd`. When it leaves the working directory only
+// because the two are spelled through different links (macOS `/var` -> `/private/var`,
+// a symlinked directory, a Windows junction), the relative path of their real
+// locations is used instead; if that cannot be found, or also leaves, the plain one stays.
+function relativeToDirectory(cwd, fileId) {
+  const plain = path.relative(cwd, fileId);
+  const leaves = value => value === '..' || value.startsWith(`..${path.sep}`) || path.isAbsolute(value);
+  if (!leaves(plain)) return plain;
+  try {
+    const real = path.relative(realpathSync(cwd), realLocation(fileId));
+    return leaves(real) ? plain : real;
+  } catch { return plain; }
+}
 function displayPath(fileId) {
   if (!path.isAbsolute(fileId)) return fileId;
-  // Only strip namespace prefixes whose ordinary Windows equivalents are known.
-  function ordinaryWindowsPath(value) {
-    return value.replace(/^\\\\\?\\UNC\\([^\\]+)\\([^\\]+)(?=\\|$)/i, '\\\\$1\\$2')
-      .replace(/^\\\\\?\\([a-z]:\\)/i, '$1');
-  }
-  // A file that does not exist (a read error) is resolved through its nearest existing
-  // ancestor, with the remaining segments appended.
-  function realLocation(value) {
-    const rest = [];
-    for (let current = value; ; current = path.dirname(current)) {
-      try { return path.join(realpathSync(current), ...rest); } catch { /* try the parent */ }
-      if (path.dirname(current) === current) throw Error('no existing ancestor');
-      rest.unshift(path.basename(current));
-    }
-  }
-  // The path of `fileId` relative to `cwd`. When it leaves the working directory only
-  // because the two are spelled through different links (macOS `/var` -> `/private/var`,
-  // a symlinked directory, a Windows junction), the relative path of their real
-  // locations is used instead; if that cannot be found, or also leaves, the plain one stays.
-  function relativeToDirectory(cwd, fileId) {
-    const plain = path.relative(cwd, fileId);
-    const leaves = value => value === '..' || value.startsWith(`..${path.sep}`) || path.isAbsolute(value);
-    if (!leaves(plain)) return plain;
-    try {
-      const real = path.relative(realpathSync(cwd), realLocation(fileId));
-      return leaves(real) ? plain : real;
-    } catch { return plain; }
-  }
   let cwd = process.cwd();
   if (path.sep === '\\') {
     fileId = ordinaryWindowsPath(fileId);

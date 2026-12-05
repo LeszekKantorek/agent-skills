@@ -48,9 +48,11 @@ test('uses native Windows paths for same-drive, different-drive and UNC location
   assert.deepEqual(locations, ['nested/a.js:1:1', `${otherDrive}/dir/b.js:1:1`, '//server/share/c.js:1:1']);
 });
 test('display paths preserve UNC share roots and POSIX literal backslashes', () => {
-  // Exercise the actual private helper with path semantics and cwd supplied in isolation.
+  // Exercise the actual private helpers with path semantics and cwd supplied in isolation.
   const moduleSource = readFileSync(new URL('../scripts/public-report.mjs', import.meta.url), 'utf8');
-  const helper = moduleSource.slice(moduleSource.indexOf('function displayPath('), moduleSource.indexOf('\n// A public diagnostic, and the error'));
+  const start = moduleSource.indexOf('function ordinaryWindowsPath('), end = moduleSource.indexOf('\n// A public diagnostic, and the error');
+  assert.ok(start >= 0 && end > start, 'displayPath and its helpers are found in public-report.mjs');
+  const helper = moduleSource.slice(start, end);
   function display(pathApi, cwd, file) {
     return runInNewContext(`${helper}\ndisplayPath(file)`, { path: pathApi, process: { cwd: () => cwd }, realpathSync: () => { throw Error('no real path'); }, file });
   }
