@@ -6,21 +6,42 @@ const zero = () => ({cognitive: 0});
 const add = (to, from) => { for (const k of scoreKeys) to[k] += from[k]; };
 const range = n => ({startIndex: n.startIndex, endIndex: n.endIndex, startPosition: {...n.startPosition}, endPosition: {...n.endPosition}});
 const validPosition = p => p && Number.isSafeInteger(p.row) && p.row >= 0 && Number.isSafeInteger(p.column) && p.column >= 0;
+// Offsets that start before they end, inside a source of the given length.
+const validIndices = (r, length) => Number.isSafeInteger(r.startIndex) && Number.isSafeInteger(r.endIndex)
+  && r.startIndex >= 0 && r.startIndex <= r.endIndex && r.endIndex <= length;
+const validPositions = (r, rows) => validPosition(r.startPosition) && validPosition(r.endPosition)
+  && r.startPosition.row < rows && r.endPosition.row < rows;
+// A column counts from its line start, so it is never past its offset.
+const columnsWithinIndices = r => r.startPosition.column <= r.startIndex && r.endPosition.column <= r.endIndex;
+// A range ends on a later row, or on its own row with as many columns as offsets.
+const positionsAgreeWithIndices = ({startPosition: start, endPosition: end, startIndex, endIndex}) => start.row < end.row
+  || (start.row === end.row && start.column <= end.column && end.column - start.column === endIndex - startIndex);
 function validRange(r, length, rows) {
-  return r && Number.isSafeInteger(r.startIndex) && Number.isSafeInteger(r.endIndex) && r.startIndex >= 0 && r.startIndex <= r.endIndex && r.endIndex <= length && validPosition(r.startPosition) && validPosition(r.endPosition) && r.startPosition.row < rows && r.endPosition.row < rows && r.startPosition.column <= r.startIndex && r.endPosition.column <= r.endIndex && (r.startPosition.row < r.endPosition.row || (r.startPosition.row === r.endPosition.row && r.startPosition.column <= r.endPosition.column && r.endPosition.column-r.startPosition.column===r.endIndex-r.startIndex));
+  return r && validIndices(r, length) && validPositions(r, rows) && columnsWithinIndices(r) && positionsAgreeWithIndices(r);
 }
+const isLineSeparator = character => '\r\n\u2028\u2029'.includes(character);
+const crlfAt = (source, index) => source[index] === '\r' && source[index + 1] === '\n';
+const hasPresentationLists = p => p && Array.isArray(p.comments) && Array.isArray(p.unsafeCommentRanges)
+  && Array.isArray(p.lineAnnotations) && p.lineAnnotations.length > 0;
+// The annotation of a row ends its content at or after the row's start, within
+// the source and before any LF; endIndex is null or that same end.
+const annotatesRow = (line, row, start, end, source) => line && line.row === row && Number.isSafeInteger(end)
+  && end >= start && end <= source.length && (line.endIndex === null || line.endIndex === end)
+  && !source.slice(start, end).includes('\n');
+// A line separator follows the content, and the content does not end inside a CRLF.
+const separatorAfter = (source, end) => end < source.length && isLineSeparator(source[end]) && !crlfAt(source, end - 1);
 function presentationStarts(p, source) {
-  if (!p || !Array.isArray(p.comments) || !Array.isArray(p.unsafeCommentRanges) || !Array.isArray(p.lineAnnotations) || !p.lineAnnotations.length) return null;
+  if (!hasPresentationLists(p)) return null;
   const starts=[], lines=p.lineAnnotations;
   let start=0;
   for (let row=0; row<lines.length; row++) {
     const line=lines[row], end=line?.contentEndIndex;
-    if (!line || line.row!==row || !Number.isSafeInteger(end) || end<start || end>source.length || !(line.endIndex===null || line.endIndex===end) || source.slice(start,end).includes('\n')) return null;
+    if (!annotatesRow(line, row, start, end, source)) return null;
     starts.push(start);
     if (row===lines.length-1) { if (end!==source.length) return null; }
     else {
-      if (end>=source.length || !'\r\n\u2028\u2029'.includes(source[end]) || (source[end]==='\n' && end>0 && source[end-1]==='\r')) return null;
-      start=end+(source[end]==='\r' && source[end+1]==='\n' ? 2 : 1);
+      if (!separatorAfter(source, end)) return null;
+      start=end+(crlfAt(source, end) ? 2 : 1);
     }
   }
   if (![...p.comments,...p.unsafeCommentRanges].every(r=>exactRange(r,source.length,starts))) return null;
@@ -33,6 +54,9 @@ function exactRange(r, length, starts) {
     return index===starts[row]+position.column && (row+1===starts.length ? index<=length : index<starts[row+1]);
   });
 }
+// Row 0 starts at offset 0; a later row starts right after a line separator, not inside a CRLF.
+const startsRow = (source, row, lineStart) => row === 0 ? lineStart === 0
+  : lineStart > 0 && isLineSeparator(source[lineStart - 1]) && !crlfAt(source, lineStart - 1);
 function plausibleDiagnosticRange(r, source, rows) {
   if (!validRange(r,source.length,rows)) return false;
   const endpoints=['start','end'].map(key => {
@@ -50,7 +74,7 @@ function plausibleDiagnosticRange(r, source, rows) {
     return count>=minimum && count<=maximum;
   }
   for (const {index,row,lineStart} of endpoints) {
-    if (row===0 ? lineStart!==0 : lineStart<=0 || !'\r\n\u2028\u2029'.includes(source[lineStart-1]) || (source[lineStart-1]==='\r' && source[lineStart]==='\n')) return false;
+    if (!startsRow(source, row, lineStart)) return false;
     if (source.slice(lineStart,index).includes('\n') || !countFits(0,lineStart,row,row>0)) return false;
   }
   const [a,b]=endpoints;
@@ -59,10 +83,21 @@ function plausibleDiagnosticRange(r, source, rows) {
   // Only separators at or after that position may establish later rows.
   return a.lineStart===b.lineStart || (b.lineStart>a.index && countFits(a.index,b.lineStart,b.row-a.row,true));
 }
+const diagnosticCategories = ['input','parse','unsupported','internal'];
+const knownOwner = (owner, owners) => owner === null || (typeof owner === 'string' && (!owners || owners.has(owner)));
+const hasDiagnosticFields = (d, fileId, owners) => typeof d.code === 'string' && typeof d.message === 'string'
+  && diagnosticCategories.includes(d.category) && d.fileId === fileId && knownOwner(d.owner, owners)
+  && Array.isArray(d.affectedMetrics) && d.affectedMetrics.every(k=>diagnosticMetrics.has(k))
+  && typeof d.affectsFunctionDiscovery === 'boolean';
+// Input and internal diagnostics need no range, nor does an unsupported language without source.
+const mayBeUnlocated = (d, source) => d.category === 'input' || d.category === 'internal'
+  || (d.category === 'unsupported' && d.code === 'unsupported-language' && source === null && d.owner === null);
+// With accepted presentation a range must match it exactly; without, it must be plausible in the source.
+const locatedInSource = (range, source, rows, starts) => source !== null
+  && (starts ? exactRange(range,source.length,starts) : plausibleDiagnosticRange(range,source,rows));
 function validDiagnostic(d, fileId, source, rows, owners = null, starts = null) {
-  const allowsUnlocated = d && (d.category === 'input' || d.category === 'internal' ||
-    (d.category === 'unsupported' && d.code === 'unsupported-language' && source === null && d.owner === null));
-  return d && typeof d.code === 'string' && typeof d.message === 'string' && ['input','parse','unsupported','internal'].includes(d.category) && d.fileId === fileId && (d.owner === null || (typeof d.owner === 'string' && (!owners || owners.has(d.owner)))) && Array.isArray(d.affectedMetrics) && d.affectedMetrics.every(k=>diagnosticMetrics.has(k)) && typeof d.affectsFunctionDiscovery === 'boolean' && ((d.range === null && allowsUnlocated) || (source !== null && (starts ? exactRange(d.range,source.length,starts) : plausibleDiagnosticRange(d.range,source,rows))));
+  return d && hasDiagnosticFields(d, fileId, owners)
+    && ((d.range === null && mayBeUnlocated(d, source)) || locatedInSource(d.range, source, rows, starts));
 }
 // Semantic identity ignores property order at every level, while respecting
 // multiplicity within each producer's own list.
