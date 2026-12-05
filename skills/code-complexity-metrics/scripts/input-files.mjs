@@ -53,38 +53,45 @@ const skippedByDoubleStar = (name, siblings) => alwaysSkipped.has(name) || (skip
 
 async function traverseGlob(prepared, files, recordError) {
   const {root, parts, syntaxParts, expressions, absolute} = prepared;
+  // A path that vanished or runs through a file matches nothing; other errors are recorded.
   const recordWalkError = (file, error) => {
     if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') recordError(file, error);
   };
+  const entriesOf = async dir => {
+    try { return await readdir(dir, { withFileTypes: true }); } catch (e) { recordWalkError(dir, e); return null; }
+  };
+  // A ** matches no directory, then each directory below dir that it does not skip,
+  // once per real directory on the way. As the last part it also matches files.
+  async function walkDoubleStar(dir, index, ancestors) {
+    await walk(dir, index + 1, ancestors);
+    const entries = await entriesOf(dir);
+    if (!entries) return;
+    let identity;
+    try { identity = await realpath(dir); } catch (e) { recordWalkError(dir, e); return; }
+    if (ancestors.has(identity)) return;
+    const next = new Set(ancestors); next.add(identity);
+    for (const entry of entries) {
+      const child = path.join(dir, entry.name);
+      let directory = entry.isDirectory();
+      if (entry.isSymbolicLink()) {
+        try { directory = (await stat(child)).isDirectory(); } catch (e) { recordWalkError(child, e); continue; }
+      }
+      if (directory) { if (!skippedByDoubleStar(entry.name, entries)) await walk(child, index, next); }
+      else if (index === parts.length - 1) await walk(child, index + 1, next);
+    }
+  }
   async function walk(dir, index, ancestors) {
     if (index === parts.length) {
       try { if ((await stat(dir)).isFile()) files.add(path.resolve(dir)); } catch (e) { recordWalkError(dir, e); }
       return;
     }
-    const part = parts[index];
-    if (syntaxParts[index] === '**') {
-      await walk(dir, index + 1, ancestors);
-      let entries;
-      try { entries = await readdir(dir, { withFileTypes: true }); } catch (e) { recordWalkError(dir, e); return; }
-      let identity;
-      try { identity = await realpath(dir); } catch (e) { recordWalkError(dir, e); return; }
-      if (ancestors.has(identity)) return;
-      const next = new Set(ancestors); next.add(identity);
-      for (const entry of entries) {
-        const child = path.join(dir, entry.name);
-        let directory = entry.isDirectory();
-        if (entry.isSymbolicLink()) {
-          try { directory = (await stat(child)).isDirectory(); } catch (e) { recordWalkError(child, e); continue; }
-        }
-        if (directory) { if (!skippedByDoubleStar(entry.name, entries)) await walk(child, index, next); }
-        else if (index === parts.length - 1) await walk(child, index + 1, next);
-      }
-    } else if (expressions[index]) {
-      let entries;
-      try { entries = await readdir(dir, { withFileTypes: true }); } catch (e) { recordWalkError(dir, e); return; }
+    if (syntaxParts[index] === '**') await walkDoubleStar(dir, index, ancestors);
+    else if (expressions[index]) {
+      const entries = await entriesOf(dir);
+      if (!entries) return;
       const match = expressions[index];
       for (const entry of entries) if (match.test(entry.name)) await walk(path.join(dir, entry.name), index + 1, ancestors);
-    } else await walk(path.join(dir, part), index + 1, ancestors);
+    } else await walk(path.join(dir, parts[index]), index + 1, ancestors);
   }
   try { await walk(root, 0, new Set()); } catch (error) { recordError(absolute, error); }
 }
