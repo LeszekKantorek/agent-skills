@@ -5,7 +5,8 @@ import { inputFiles, languageFor } from './input-files.mjs';
 import { parse } from './parser.mjs';
 import { analyzerFor } from './analyzers/registry.mjs';
 import { aggregate } from './aggregation.mjs';
-import { makeReport, markdown, csv, json, diagnosticText, globalDiagnosticText, checkPattern, sortMetrics, escapeControls } from './public-report.mjs';
+import { makeReport, markdown, csv, json, diagnosticText, globalDiagnosticText, sortMetrics, escapeControls } from './public-report.mjs';
+import { checkPattern } from './name-patterns.mjs';
 
 const usage = `Usage:
   node measure.mjs [options]

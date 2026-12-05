@@ -5,7 +5,7 @@ import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 import os from 'node:os';
-import {matchingNames} from '../scripts/public-report.mjs';
+import {matchingNames} from '../scripts/name-patterns.mjs';
 import {rustModulePath} from '../scripts/analyzers/rust/module-path.mjs';
 
 const cli = fileURLToPath(new URL('../scripts/measure.mjs', import.meta.url));

@@ -5,7 +5,7 @@ import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 import os from 'node:os';
-import {checkPattern} from '../scripts/public-report.mjs';
+import {checkPattern} from '../scripts/name-patterns.mjs';
 
 const hint = 'Run with --help for usage.\n';
 const cli = fileURLToPath(new URL('../scripts/measure.mjs', import.meta.url));
