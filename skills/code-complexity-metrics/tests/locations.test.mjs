@@ -267,6 +267,13 @@ for (const [label, cwdThroughLink] of [['path through the link', false], ['worki
       const report = JSON.parse(result.stdout);
       assert.deepEqual(report.functions.map(f => f.location), ['input.js:1:1']);
       assert.deepEqual(report.files.map(f => f.path), ['input.js']);
+      // A file that does not exist is located by its nearest existing directory.
+      const missing = spawnSync(process.execPath, [fileURLToPath(new URL('../scripts/measure.mjs', import.meta.url)),
+        '--path', path.join(cwdThroughLink ? real : link, 'input.js'), '--path', path.join(cwdThroughLink ? real : link, 'missing.js')],
+      { cwd: cwdThroughLink ? link : real, encoding: 'utf8' });
+      const failed = JSON.parse(missing.stdout);
+      assert.deepEqual(failed.files.map(f => f.path), ['input.js', 'missing.js']);
+      assert.deepEqual(failed.diagnostics.filter(d => d.code === 'read-error').map(d => d.location), ['missing.js']);
     } finally { await rm(base, {recursive: true, force: true}); }
   });
 }
