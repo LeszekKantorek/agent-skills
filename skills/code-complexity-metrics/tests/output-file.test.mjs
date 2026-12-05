@@ -212,8 +212,8 @@ test('a reader that closes the pipe early ends the CLI quietly', withDirectory(a
   assert.equal(stderr, '');
   assert.equal(code, 0);
 }));
-// The temporary directory is resolved first: a short 8.3 name in TEMP would hide the
-// junction case from the alias check (a known gap, see the refactoring list).
+// The temporary directory is resolved first, so each test chooses the spelling of
+// its working directory; the 8.3 test below spells it short on purpose.
 const withInputFile = body => async t => {
   const dir = await mkdtemp(path.join(await realpath(os.tmpdir()), 'output-paths-'));
   try { await writeFile(path.join(dir, 'a.js'), 'function f(){}'); await body(dir, t); }
@@ -308,6 +308,21 @@ test('a missing input cannot be created through a junction', {skip: process.plat
   await mkdir(path.join(dir, 'real'));
   await symlink(path.join(dir, 'real'), path.join(dir, 'junction'), 'junction');
   const r = run(dir, ['--path', 'a.js', '--path', 'real/missing.js', '--output', 'junction/missing.js']);
+  assert.equal(r.status, 1); assert.equal(r.stdout, '');
+  assert.match(r.stderr, /^Output aliases an input file$/m);
+  await assert.rejects(lstat(path.join(dir, 'real', 'missing.js')), {code: 'ENOENT'});
+}));
+
+// The 8.3 short name of a path, or the path itself where the volume makes none.
+const shortName = file => spawnSync('cmd.exe', ['/d', '/c', `for %I in ("${file}") do @echo %~sI`],
+  {encoding: 'utf8', windowsVerbatimArguments: true}).stdout.trim();
+
+test('a missing input behind a junction is found from a working directory spelled with 8.3 names', {skip: process.platform !== 'win32'}, withInputFile(async (dir, t) => {
+  const short = shortName(dir);
+  if (!short || short.toLowerCase() === dir.toLowerCase()) { t.skip('no 8.3 names on this volume'); return; }
+  await mkdir(path.join(dir, 'real'));
+  await symlink(path.join(dir, 'real'), path.join(dir, 'junction'), 'junction');
+  const r = run(short, ['--path', 'a.js', '--path', 'real/missing.js', '--output', 'junction/missing.js']);
   assert.equal(r.status, 1); assert.equal(r.stdout, '');
   assert.match(r.stderr, /^Output aliases an input file$/m);
   await assert.rejects(lstat(path.join(dir, 'real', 'missing.js')), {code: 'ENOENT'});

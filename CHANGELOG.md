@@ -22,6 +22,7 @@ All notable changes to this project are documented in this file. The format foll
 ### Fixed
 
 - **code-complexity-metrics:** locations stay relative to the working directory when it or the file is reached through a link, such as `/var` on macOS.
+- **code-complexity-metrics:** on Windows, `--output` no longer writes the report in place of a missing input file reached through a junction or link when the working directory is spelled with 8.3 short names or reached through a `subst` drive. Inputs are now compared by the real spelling of their nearest existing directory, as the output is.
 
 ### Removed
 

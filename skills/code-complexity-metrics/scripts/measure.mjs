@@ -156,7 +156,19 @@ async function prospectivePath(file) {
     if (path.isAbsolute(link)) { root = path.parse(link).root; current = root; parts.unshift(...split(link.slice(root.length))); }
     else parts.unshift(...split(link));
   }
-  return normalized(current);
+  return normalized(await realSpelling(current));
+}
+
+// The path as the file system spells it, with 8.3 short names and subst drives
+// expanded as realpath does for the output: the real path of the nearest existing
+// directory with the missing rest appended.
+async function realSpelling(file) {
+  const rest = [];
+  for (let dir = file; ; dir = path.dirname(dir)) {
+    try { return path.join(await realpath(dir), ...rest); }
+    catch { if (dir === path.dirname(dir)) return file; }
+    rest.unshift(path.basename(dir));
+  }
 }
 
 // The file the report replaces: the real path of the directory and the last
