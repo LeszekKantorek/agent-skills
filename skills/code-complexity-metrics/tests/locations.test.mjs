@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp, writeFile, rm} from 'node:fs/promises';
+import {mkdtemp, mkdir, symlink, writeFile, rm} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import {fileURLToPath} from 'node:url';
@@ -52,7 +52,7 @@ test('display paths preserve UNC share roots and POSIX literal backslashes', () 
   const moduleSource = readFileSync(new URL('../scripts/public-report.mjs', import.meta.url), 'utf8');
   const helper = moduleSource.slice(moduleSource.indexOf('function displayPath('), moduleSource.indexOf('\n// A public diagnostic, and the error'));
   function display(pathApi, cwd, file) {
-    return runInNewContext(`${helper}\ndisplayPath(file)`, { path: pathApi, process: { cwd: () => cwd }, file });
+    return runInNewContext(`${helper}\ndisplayPath(file)`, { path: pathApi, process: { cwd: () => cwd }, realpathSync: () => { throw Error('no real path'); }, file });
   }
   const cwd = String.raw`\\server\share\repo`;
   assert.equal(display(path.win32, cwd, String.raw`\\server\share\repo\a.js`), 'a.js');
@@ -249,3 +249,24 @@ test('a byte order mark takes no column in Rust', withDirectory(async dir => {
   assert.equal(explain('bom.rs').includes('\uFEFF'), false);
   assert.equal(explain('bom.rs'), explain('plain.rs'));
 }));
+// The working directory and the file can be spelled through different links to the
+// same place (macOS `/var` -> `/private/var`, a symlinked directory, a Windows junction):
+// the location is still relative to the working directory, not `../../..`.
+for (const [label, cwdThroughLink] of [['path through the link', false], ['working directory through the link', true]]) {
+  test(`a symbolic link between the working directory and the path does not change the location: ${label}`, async t => {
+    const base = await mkdtemp(path.join(os.tmpdir(), 'metrics-link-'));
+    try {
+      const real = path.join(base, 'real'), link = path.join(base, 'link');
+      await mkdir(real);
+      try { await symlink(real, link, 'junction'); }
+      catch (error) { return t.skip(`cannot create a link: ${error.code}`); }
+      await writeFile(path.join(real, 'input.js'), 'function f() {}');
+      const result = spawnSync(process.execPath, [fileURLToPath(new URL('../scripts/measure.mjs', import.meta.url)),
+        '--path', path.join(cwdThroughLink ? real : link, 'input.js')], { cwd: cwdThroughLink ? link : real, encoding: 'utf8' });
+      assert.equal(result.status, 0, result.stderr);
+      const report = JSON.parse(result.stdout);
+      assert.deepEqual(report.functions.map(f => f.location), ['input.js:1:1']);
+      assert.deepEqual(report.files.map(f => f.path), ['input.js']);
+    } finally { await rm(base, {recursive: true, force: true}); }
+  });
+}

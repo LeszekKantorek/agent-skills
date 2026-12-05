@@ -19,6 +19,10 @@ All notable changes to this project are documented in this file. The format foll
 - Versioning: one version per release. `package.json`, the plugin files, the report schema and the `metadata.version` of every skill state it, and a test checks that they agree. A change of a rule, a threshold or a signature raises the minor version; the patch version is raised only when no number and no verdict changes.
 - The rule documents moved from `scripts/rules/` to `references/`.
 
+### Fixed
+
+- **code-complexity-metrics:** locations stay relative to the working directory when it or the file is reached through a link, such as `/var` on macOS.
+
 ### Removed
 
 - `rules_version` from the reports (JSON, Markdown, CSV and `--explain`) and from the report schema. The release version is the only version.

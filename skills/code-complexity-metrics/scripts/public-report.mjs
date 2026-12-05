@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { compare } from './compare.mjs';
 import { triage, verdictRank } from './triage.mjs';
 
@@ -30,6 +30,19 @@ function displayPath(fileId) {
     return value.replace(/^\\\\\?\\UNC\\([^\\]+)\\([^\\]+)(?=\\|$)/i, '\\\\$1\\$2')
       .replace(/^\\\\\?\\([a-z]:\\)/i, '$1');
   }
+  // The path of `fileId` relative to `cwd`. When it leaves the working directory only
+  // because the two are spelled through different links (macOS `/var` -> `/private/var`,
+  // a symlinked directory, a Windows junction), the relative path of their real
+  // locations is used instead; if that cannot be found, or also leaves, the plain one stays.
+  function relativeToDirectory(cwd, fileId) {
+    const plain = path.relative(cwd, fileId);
+    const leaves = value => value === '..' || value.startsWith(`..${path.sep}`) || path.isAbsolute(value);
+    if (!leaves(plain)) return plain;
+    try {
+      const real = path.relative(realpathSync(cwd), realpathSync(fileId));
+      return leaves(real) ? plain : real;
+    } catch { return plain; }
+  }
   let cwd = process.cwd();
   if (path.sep === '\\') {
     fileId = ordinaryWindowsPath(fileId);
@@ -39,7 +52,7 @@ function displayPath(fileId) {
   const differentWindowsRoot = path.sep === '\\'
     && path.parse(cwd).root.replace(/\\+$/, '').toLowerCase() !== path.parse(fileId).root.replace(/\\+$/, '').toLowerCase();
   // The working directory itself (`--path .`) is shown as `.`, not as an empty path.
-  const displayed = differentWindowsRoot ? fileId : path.relative(cwd, fileId) || '.';
+  const displayed = differentWindowsRoot ? fileId : relativeToDirectory(cwd, fileId) || '.';
   return path.sep === '\\' ? displayed.replaceAll('\\', '/') : displayed;
 }
 // A public diagnostic, and the error of a function record, is {code, message}. Text
