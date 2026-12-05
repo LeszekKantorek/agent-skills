@@ -74,7 +74,7 @@ export const globalDiagnosticText = diagnostic => escapeControls(errorText(diagn
 // Order of the diagnostics of a report: by location, then by what they say.
 function compareReportDiagnostics(a, b) {
   return compare(a.path, b.path) || a.row - b.row || a.column - b.column
-    || (a.end_line === null ? b.end_line === null ? 0 : 1 : b.end_line === null ? -1 : a.end_line - b.end_line)
+    || compare(a.end_line, b.end_line)
     || compare(a.code, b.code) || compare(a.message, b.message) || compare(a.name, b.name);
 }
 
@@ -95,10 +95,8 @@ const sortKey = (record, metric) => record.error ? null : metric === 'cognitive'
 function sortedBy(records, metric) {
   if (metric === undefined || metric === 'triage') return records;
   const keys = new Map(records.map(record => [record, sortKey(record, metric)]));
-  return records.toSorted((a, b) => {
-    const left = keys.get(a), right = keys.get(b);
-    return left === right ? 0 : left === null ? 1 : right === null ? -1 : right - left;
-  });
+  // compare() puts null first; comparing b to a puts the largest first and null last.
+  return records.toSorted((a, b) => compare(keys.get(b), keys.get(a)));
 }
 
 // --sort triage: the strongest verdict first (Act, Inspect, OK, then a function with
