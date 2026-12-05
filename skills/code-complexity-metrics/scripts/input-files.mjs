@@ -1,5 +1,6 @@
 import { readdir, stat, realpath } from 'node:fs/promises';
 import path from 'node:path';
+import { compare } from './compare.mjs';
 
 function segmentExpression(segment) {
   let source = '^';
@@ -88,22 +89,23 @@ async function traverseGlob(prepared, files, recordError) {
   try { await walk(root, 0, new Set()); } catch (error) { recordError(absolute, error); }
 }
 
+// Orders paths as if every separator were `/`, so Windows and POSIX sort alike.
+const bySlashedPath = (a, b) => compare(a.replaceAll('\\', '/'), b.replaceAll('\\', '/'));
+
+// Keeps one path per real file. Of the aliases of one file it keeps the one
+// whose base name, or else extension, matches the real file.
 async function deduplicateAliases(files) {
-  const sorted=[...files].sort((a, b) => { const x = a.replaceAll('\\', '/'), y = b.replaceAll('\\', '/'); return x < y ? -1 : x > y ? 1 : 0; });
-  const seen=new Map(), result=[];
-  for (const file of sorted) {
-    let identity;
-    try { identity=await realpath(file); } catch { identity=file; }
-    const canonical=identity;
-    if (process.platform==='win32') identity=identity.toLowerCase();
-    if (!seen.has(identity)) { seen.set(identity,result.length); result.push(file); }
-    else {
-      const rank = candidate => path.basename(candidate)===path.basename(canonical) ? 2 : path.extname(candidate)===path.extname(canonical) ? 1 : 0;
-      const index=seen.get(identity);
-      if (rank(file)>rank(result[index])) result[index]=file;
-    }
+  const seen = new Map(), result = [];
+  for (const file of [...files].sort(bySlashedPath)) {
+    let real;
+    try { real = await realpath(file); } catch { real = file; }
+    const identity = process.platform === 'win32' ? real.toLowerCase() : real;
+    if (!seen.has(identity)) { seen.set(identity, result.length); result.push(file); continue; }
+    const rank = candidate => path.basename(candidate) === path.basename(real) ? 2 : path.extname(candidate) === path.extname(real) ? 1 : 0;
+    const index = seen.get(identity);
+    if (rank(file) > rank(result[index])) result[index] = file;
   }
-  return result.sort((a,b)=>{const x=a.replaceAll('\\','/'),y=b.replaceAll('\\','/');return x<y?-1:x>y?1:0});
+  return result.sort(bySlashedPath);
 }
 
 export async function inputFiles(patterns, cwd = process.cwd(), errors = []) {
