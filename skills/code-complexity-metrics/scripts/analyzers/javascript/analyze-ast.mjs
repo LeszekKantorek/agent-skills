@@ -129,11 +129,20 @@ function nameReader(source) {
   // A written property key; computed keys have no static name. Keys other than
   // identifier names and integers are bracketed and quoted, e.g. ['a.b'] or
   // [1.5], so that they remain one name segment.
+  // One part of a string literal: a fragment, an escape or a delimiter.
+  function stringPart(part) {
+    if (part.type === 'string_fragment') return text(part);
+    return part.type === 'escape_sequence' ? unescape(text(part)) : '';
+  }
+  // The written value of a key: string contents with escapes decoded.
+  function keyValue(key) {
+    if (key.type === 'string') return key.children.map(stringPart).join('');
+    return key.type === 'number' ? text(key) : identifier(key);
+  }
   function keyName(key) {
     if (!key || key.type === 'computed_property_name') return null;
     if (key.type === 'private_property_identifier') return identifier(key);
-    const value = key.type === 'string' ? key.children.map(c =>
-      c.type === 'string_fragment' ? text(c) : c.type === 'escape_sequence' ? unescape(text(c)) : '').join('') : key.type === 'number' ? text(key) : identifier(key);
+    const value = keyValue(key);
     if (plainKey.test(value)) return value;
     if (key.type === 'number') return `[${value}]`;
     // Equal key values give equal names, however the literal was written.
