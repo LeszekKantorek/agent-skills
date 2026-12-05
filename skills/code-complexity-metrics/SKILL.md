@@ -1,6 +1,6 @@
 ---
 name: code-complexity-metrics
-description: Measure Cognitive Complexity and Halstead Volume of Rust and JavaScript functions and files with a bundled offline analyzer, and triage each into Act, Inspect or OK. Use when the user asks for code complexity, complexity hotspots, or why a function scores high, or when another skill needs complexity measurements. Not for TypeScript, other languages, or runtime performance. For a change review use complexity-review; for refactoring use complexity-refactoring.
+description: Measure Cognitive Complexity and Halstead Volume of Rust and JavaScript functions and files with a bundled offline analyzer, triage each into Act, Inspect or OK, and explain the situations behind a verdict. Use when the user asks for code complexity, complexity hotspots, why a function scores high, or what a situation means, or when another skill needs complexity measurements. Not for TypeScript, other languages, or runtime performance. For a change review use complexity-review; for refactoring use complexity-refactoring.
 metadata:
   version: "2.2.0"
 ---
@@ -22,11 +22,12 @@ Other skills call these modes by name.
 | [Look up situation](#look-up-situation) | Read what a situation means and how to fix it |
 
 When another skill called a mode, return the mode's result. Skip the user template.
+Do the same when the user only asks what a situation means.
 
 ## Before you run
 
 1. Run `node --version`.
-2. If the major version is below 24, report that Node 24 or newer is required. Stop.
+2. If it fails or shows a major version below 24, stop. Report that Node 24 or newer is required.
 3. Do not run `npm install`. The skill needs no install, build or network.
 4. Run every command from the project directory.
 5. Replace `<skill-dir>` with the absolute path of this skill's directory.
@@ -37,7 +38,7 @@ Inputs:
 
 * `paths`: one or more `--path` values, files or globs. Chosen below when the user names none.
 * `exclude`: one `--exclude` pattern, or none. Join alternatives with `|`, such as `tests|bench`.
-* `names`: qualified function names to present. Optional.
+* `names`: qualified function names to present. Optional. `Modules` then lists only the files of those functions.
 * `verdicts`: `yes` by default. `no` returns names and line ranges as JSON, one file per run.
 * `format`: `markdown` for the user, `json` for another skill. Default `markdown`.
 
@@ -50,20 +51,24 @@ Result:
 
 ```text
 Scope
-    ├── User named files or globs ─────────→ Use them as --path
+    ├── User named files or globs ─────────→ Use them as --path. Add --exclude for test modules in them.
     └── User named none ───────────────────→ Use the source directories, without tests and tools
             ├── Tests inside source files ─→ Add --exclude with each test module name
             ├── Test files beside the code → Give the production files as separate --path values
             ├── Tests in their own directory → Leave that directory out of --path
-            └── Source directories unclear → Ask the user
+            └── No source directory found ─→ Ask the user. Do not measure.
 ```
 
+* The three test cases can occur together.
 * Supported files are `.rs`, `.js` and `.mjs`. Give a separate `--path` for `.mjs` files.
 * Repeat `--path` for each source directory.
 * Rust: the `src/` of the root package and of each workspace member.
-* JavaScript: the directories of the shipped code, such as `web/` or `src/`.
+* A workspace member is a source directory, whatever its name.
+* JavaScript: `src/`, `lib/`, `app/` or `web/`. Never build output such as `dist/`.
 * A `package.json` is not required.
 * Leave out tools, scripts and CI directories.
+* Examples, demos, vendored and generated code are not source directories.
+* If no source directory exists, name the directories you found. Ask which hold the source.
 * The tool does not recognize test code. You choose the paths.
 * `--exclude` matches whole name segments. Name every test module, such as `tests|ordering_tests`.
 * Find test modules by `#[cfg(test)]`.
@@ -91,10 +96,10 @@ For another skill, use JSON:
 node "<skill-dir>/scripts/measure.mjs" --path "<path>" --exclude "tests" --triage --format json
 ```
 
-Present chosen functions only:
+Present chosen functions only. Write `--format json` when `format` is `json`:
 
 ```sh
-node "<skill-dir>/scripts/measure.mjs" --path "<path>" --exclude "tests" --triage --filter "<name>" --format json
+node "<skill-dir>/scripts/measure.mjs" --path "<path>" --exclude "tests" --triage --filter "<name>" --format markdown
 ```
 
 For names and line ranges without verdicts, measure one file. Never read a verdict from this run:
@@ -103,9 +108,9 @@ For names and line ranges without verdicts, measure one file. Never read a verdi
 node "<skill-dir>/scripts/measure.mjs" --path "<file>" --exclude "tests" --format json
 ```
 
-* The names-only run gives JSON whatever `format` says.
+* The names-only run gives JSON whatever `format` says. Its names equal those of the scope run.
 * `--sort triage` lists `Act`, then `Inspect`, then `OK`.
-* `--top <n>` shows fewer rows and hides file verdicts. Use it only for display.
+* `--top <n>` shows fewer rows. `Modules` then lists only files with a presented function. Use it only for display.
 * Use `--sort cognitive` or `--sort halstead` when the user asks for the largest scores.
 * `node "<skill-dir>/scripts/measure.mjs" --help` lists every option.
 
@@ -121,12 +126,12 @@ node "<skill-dir>/scripts/measure.mjs" --path "<file>" --exclude "tests" --forma
 | `Files: 0`, `summary.files` 0 | No file matched `--path`. | Fix the path. Run again once. Ask the user if it fails again. |
 | `Population: none` with files above 0, `population.languages` empty | `--exclude` removed every function, or the files hold none. | Check `--exclude` and the files. |
 | `Functions: 0 of N`, `summary.functions_presented` 0 | `--filter` matched nothing. | Copy the name from a report made without `--filter`. |
-| A `--filter` alternative matches no whole segments of any name, in `functions[].name`, the Name column or the section headings | The name is wrong, or `--exclude` removed it. | Copy the name from a report made without `--filter`. |
-| A directory in the Population segments, `population.languages[].segments`, that you meant to leave out | The scope holds code you did not intend. | Fix `--path` or `--exclude`. Run again once. Ask the user if it fails again. |
+| A `--filter` alternative matches none of the presented names | The name is wrong, or `--exclude` removed it. | Copy the name from a report made without `--filter`. |
+| A directory you meant to leave out appears in the Population segments, `population.languages[].segments` | The scope holds code you did not intend. | Fix `--path` or `--exclude`. Run again once. Ask the user if it fails again. |
 | `percentiles: off`, `population.languages[].percentiles_on` false | The population is small, so only absolute thresholds decide. | Say so in the answer. |
 
 * In JSON, a function has `name`, `location`, `end_line`, `metrics.cognitive_complexity`, `metrics.halstead_volume`, `triage.situations` and `triage.verdict`.
-* In JSON, `modules[]` has `path`, `functions`, `cognitive_sum`, `situations` and `verdict`.
+* In JSON, `modules[]` has `path`, `functions`, `cognitive_sum`, `halstead_sum`, `hard_functions`, `situations` and `verdict`.
 * A function with an error has a null `triage.verdict`.
 * One name can match several rows, such as `createTape` in two files. Tell them apart by `location`.
 
@@ -149,7 +154,7 @@ node "<skill-dir>/scripts/measure.mjs" --path "<file>" --exclude "tests" --forma
 
 Inputs:
 
-* `name`: the qualified name, copied from the report.
+* `name`: the qualified name, copied from the report. Optional. Without it, use the choice below.
 * `scope`: the `paths` and `exclude` used in Measure scope.
 
 Result:
@@ -210,7 +215,7 @@ Result:
 1. Open the [situation catalogue](references/situations.md).
 2. Read the section whose heading is the identifier.
 3. Read `## Thresholds` only when the user asks for the numbers behind a verdict.
-4. Compare the function with "Leave it alone when" before you recommend a change.
+4. Compare the function or file with "Leave it alone when" before you recommend a change.
 
 | Identifier | Applies to |
 | --- | --- |
@@ -264,3 +269,4 @@ Read the rules only in these cases:
 * List `Act` findings first, then `Inspect`.
 * Write `Inspect` as "needs reading", not as a defect.
 * When no function or file is `Act` or `Inspect`, say the measurement warrants no change.
+* List each function the user named, whatever its verdict. Write `Fix: none` for `OK`.

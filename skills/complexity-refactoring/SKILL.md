@@ -1,6 +1,6 @@
 ---
 name: complexity-refactoring
-description: Simplify Rust or JavaScript functions and files that the situation catalogue flags, and confirm the result with measurements and behavior tests. Use when the user asks to reduce complexity, refactor a hotspot or flatten a function, or when a review lists Act or Inspect findings to fix. Not for TypeScript, other languages, runtime performance, new features or bug fixes. For measurements alone use code-complexity-metrics. For a review without edits use complexity-review.
+description: Simplify Rust or JavaScript functions and files that the situation catalogue flags, and confirm the result with measurements and behavior tests. Use when the user asks to reduce complexity, refactor a hotspot or flatten a function, or when a review lists Act or Inspect findings to fix. Not for TypeScript, other languages, runtime performance, new features, bug fixes or writing tests. For measurements alone use code-complexity-metrics. For a review without edits use complexity-review.
 metadata:
   version: "2.2.0"
 ---
@@ -27,9 +27,12 @@ This skill uses three modes of it: Measure scope, Explain function and Look up s
 ## Procedure
 
 ```text
-Set the scope → Measure → Choose targets → Choose the fix → Check tests
-    → Change → Test → Measure again ─┬─→ Next fix ─────→ Choose the fix
-                                     └─→ All targets end → Balance → Report
+Set the scope → Measure the baseline → Choose the targets → Choose the fix
+    → Check the behavior tests → Change the code → Run the tests
+          ├── Fail ──→ Restore → Change the code (smaller)
+          └── Pass ──→ Measure again
+                ├── Next fix ──────────→ Choose the fix
+                └── All targets end ───→ Write the balance → Respond
 ```
 
 ### 1. Set the scope
@@ -37,12 +40,12 @@ Set the scope → Measure → Choose targets → Choose the fix → Check tests
 | Request | `paths` and `exclude` |
 | --- | --- |
 | A review listed findings | The scope of that review |
-| User named functions or files | Pass no `paths`. Measure scope then chooses the source directories. |
 | User named a directory | Its source files |
-| User named nothing | Pass no `paths`. Measure scope then chooses the source directories. |
+| User named functions or files, or nothing | Pass no `paths`. Measure scope then chooses the source directories. |
 
 * Add a named file outside the chosen directories to `paths`.
 * A named directory sets the scope only. Choose targets as when nothing is named.
+* If Measure scope cannot choose the directories, ask the user.
 
 ### 2. Measure the baseline
 
@@ -78,7 +81,7 @@ Then check each target:
 * A file target is already `OK` when the file and its functions are `OK`. Report it and leave it.
 * A file target that is not `OK` keeps its own situations.
 * The `Act` and `Inspect` functions of a file target become targets too.
-* Use a named `Inspect` target as the user named it.
+* A function the user named is a target even when it is `Inspect`.
 * If no target remains, report each target and its reason. Stop.
 
 Record for each target:
@@ -91,20 +94,23 @@ Record for each target:
 
 For each target:
 
-1. Run Explain function on the function, or on the hard functions of the file.
-2. Note the rows that hold the most points.
-3. Run Look up situation for each listed situation.
-4. Compare the code with "Leave it alone when".
+1. Run Look up situation for each listed situation.
+2. Run Explain function with the name of the function.
+3. For a file, use the names of its hard functions. The `overloaded-module` entry defines them.
+4. Note the rows that hold the most points.
+5. Decide per situation, starting with the one that holds the most points.
 
 ```text
 Target
-    ├── Matches "Leave it alone when" ──→ Do not change it. Report the reason.
-    ├── The entry has no fix to apply ──→ Ask the user about it. Stop for this target.
-    ├── The fix edits callers ──────────→ Ask the user about it. Stop for this target.
-    └── Otherwise ──────────────────────→ Take the typical fix from the entry
+    ├── A situation matches "Leave it alone when" ─→ Skip that situation. Report the reason.
+    ├── The catalogue entry has no fix to apply ───→ Ask the user. Skip that situation.
+    ├── The fix edits callers ─────────────────────→ Ask the user. Skip that situation.
+    └── Otherwise ─────────────────────────────────→ Take the typical fix from the catalogue entry
 ```
 
-* Fix first the situation that holds the most points in the `--explain` rows.
+* The target ends when no situation is left.
+* Report each situation you asked about.
+* After the user approves in a later request, take the typical fix for that target.
 * Never lower a number by deleting a check, or by moving code outside the scope.
 * Keep new code and new files inside the measured `paths`.
 * When you move a function to a new file, re-export it from the old path.
@@ -122,7 +128,7 @@ State the metric you lower before you edit:
 | `shallow-module` | Function count and Halstead sum. The fix edits callers, so the user must approve it. | Nothing expected |
 | `flat-sequence` | None. The fix is a data table the user must approve. | Halstead sum |
 
-Read the expected effect in the entry's "Typical fix".
+Read the expected effect in the catalogue entry's "Typical fix".
 
 ### 5. Check the behavior tests
 
@@ -149,9 +155,11 @@ The copies hold the last accepted state. Restore only from them.
 
 * Change one situation of one target at a time.
 * Count every change of a target, kept or not. Allow three per target.
+* A change counts toward the target it was made for.
+* A change for a function of a file target counts toward that function.
 * Keep the name and signature of each function the callers use.
 * Keep every other behavior as it is.
-* Do not delete or rename a file.
+* Do not delete or rename an existing file.
 * Do not edit the tests.
 * Do not fix other defects in the same change. Report them.
 * Do not commit or push unless the user asks.
@@ -186,12 +194,15 @@ Run Measure scope with the same `paths` and `exclude`, and `format` json.
 
 * Add a file you created to `paths` only when no glob already matches it.
 * Percentiles then shift, because the population changed. Say so in the balance.
+* Find the target again by file and name. Its line can move.
 
 | Observation | Action |
 | --- | --- |
+| The target row is missing | Restore. The target ends as not improved. |
 | The target verdict improved | Keep the change. The target ends. |
-| The verdict is the same, and fewer than three changes are used | Keep the change. Go back to "Choose the fix". |
-| The verdict is the same, and three changes are used | Keep the change. The target ends as not improved. |
+| Same verdict, a stated metric fell, fewer than three changes used | Keep the change. Go back to "Choose the fix". |
+| Same verdict, a stated metric fell, three changes used | Keep the change. The target ends as not improved. |
+| Same verdict, no stated metric fell | Restore. Below three changes, go back to "Choose the fix". At three, the target ends as not improved. |
 | The target verdict is worse | Restore. The target ends as not improved. |
 | A new function or file is `Act` or `Inspect` | The work moved. Run Explain function on it once. Report it. |
 
@@ -246,10 +257,10 @@ Report any other target as not done, with the reason.
 - `<name>` (`<location>`): <situation>, <verdict before> to <verdict after>, <done or not improved>. Lowered: <metric before> to <after>. Change: <what you did>.
 **Balance:** fell: <...>. Rose: <...>. Moved: <yes or no, with the function>.
 **Not changed:** <target and reason: no tests, error, already OK, leave it alone, asked the user, tests failed, verdict worse>
-**Next step:** <add tests for the target, an Inspect function to read, or none>
+**Next step:** <add tests for the target, approve an asked fix, an Inspect function to read, or none>
 ```
 
 * List a target under Targets when a change of it is kept. List every other target under Not changed.
 * Take verdicts and numbers for Targets from the final measurement.
-* When no change is kept, fill only Scope, Tests and Not changed.
+* When no change is kept, fill only Scope, Tests, Not changed and Next step.
 * Quote numbers from the measurements. Never estimate them.

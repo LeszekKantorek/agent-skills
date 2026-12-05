@@ -7,6 +7,7 @@ A finished refactoring with its balance. The code is the JavaScript Gilded Rose 
 * The target is `Shop.updateQuality`. It was `Act` with `deep-nesting`, `do-everything` and `repetition`.
 * The scope was the one file, measured before and after as two separate scopes.
 * Percentiles were off, so this is a demonstration only. A real scope is larger.
+* Behavior was checked against a hand-written model of the original rules. The kata's tests were not run.
 * A real task needs the project's own tests, run before and after the change.
 
 ## Measurement

@@ -17,7 +17,7 @@ The short code quotes from the Gilded Rose and Tennis refactoring katas are used
 
 ### Population and percentiles
 
-* The population is the set of functions of one input group and one language, after `--path` and `--exclude`, without the functions that have an error. `--filter` and `--top` do not change it.
+* The population is the set of functions of one language, after `--path` and `--exclude`, without the functions that have an error. `--filter` and `--top` do not change it.
 * A percentile is the share of the population with a strictly lower value, in percent. Distribution points (p50, p90, p95) use the nearest rank.
 * Below `min_population` functions, percentiles are off and only absolute thresholds apply. A few functions say little about what is typical. Module situations always use absolute thresholds.
 * When percentiles are on, two gates use them:
