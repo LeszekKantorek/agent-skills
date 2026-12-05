@@ -110,22 +110,52 @@ function sortedByTriage(records, triages) {
   return records.toSorted((a, b) => verdict(b) - verdict(a) || cognitive(b) - cognitive(a));
 }
 
+// Where a range starts in a displayed file, counted from 1, and the line where it ends.
+function rangeLocation(path, range) {
+  const row = range.startPosition.row + 1, column = range.startPosition.column + 1;
+  return { path, row, column, location: `${path}:${row}:${column}`, end_line: endLineOf(range) };
+}
+
+// A diagnostic names its owning function, if any, but is located at the error
+// itself. Without a range it falls back to the function, or to the whole file,
+// which is located by its path alone and has no end_line. A diagnostic of no
+// file is not part of the report.
+function publicDiagnostics(diagnostics, locations) {
+  return diagnostics.filter(diagnostic => diagnostic.fileId !== null).map(diagnostic => {
+    const {code, message, range} = diagnostic;
+    const outer = locations.get(diagnostic.owner);
+    const path = outer?.path ?? displayPath(diagnostic.fileId);
+    const name = outer?.name ?? null;
+    if (range) return { ...rangeLocation(path, range), name, code, message };
+    if (outer) return { ...outer, code, message };
+    return { path, row: 0, column: 0, end_line: null, location: path, name, code, message };
+  }).sort(compareReportDiagnostics).map(({ code, message, name, location, end_line }) => ({ code, message, name, location, end_line }));
+}
+
+// A function of the report. The metrics of a function with an error are unknown, not zero.
+function publicFunction(record, {name, location, end_line}, verdict) {
+  const {volume, ...counts} = record.halstead;
+  const failed = Boolean(record.error);
+  return {
+    name, location, end_line,
+    metrics: {cognitive_complexity: failed ? null : record.metrics.cognitive, halstead_volume: failed ? null : volume},
+    halstead_counts: failed ? null : counts,
+    error: failed ? {code: record.error.code, message: record.error.message} : null,
+    ...verdict && {triage: verdict},
+  };
+}
+
 // --exclude removes the matching functions; what is left is the population of the
 // triage. --filter keeps the matching ones of those, --sort orders them (file order
 // by default) and --top keeps the first n. The triage looks at the population only.
 export function makeReport(aggregate, filter, exclude, {sort, top, triage: withTriage = false} = {}) {
-  // Files and functions are in the order of their displayed path, then position.
   const shown = new Map([...aggregate.files.map(file => file.fileId), ...aggregate.functions.map(record => record.fileId)]
     .map(fileId => [fileId, displayPath(fileId)]));
-  const ordered = [...aggregate.functions].sort((a, b) =>
-    compare(shown.get(a.fileId), shown.get(b.fileId)) || compare(a.fileId, b.fileId) || a.rootRange.startIndex - b.rootRange.startIndex || compare(a.id, b.id));
-  const locations = new Map(ordered.map(record => {
-    const path = shown.get(record.fileId);
-    const range = record.rootRange;
-    const row = range.startPosition.row + 1;
-    const column = range.startPosition.column + 1;
-    return [record.id, { path, row, column, name: record.name, location: `${path}:${row}:${column}`, end_line: endLineOf(range) }];
-  }));
+  // Files and functions are in the order of their displayed path, then position.
+  const byPath = (a, b) => compare(shown.get(a.fileId), shown.get(b.fileId)) || compare(a.fileId, b.fileId);
+  const ordered = aggregate.functions.toSorted((a, b) => byPath(a, b) || a.rootRange.startIndex - b.rootRange.startIndex || compare(a.id, b.id));
+  const locations = new Map(ordered.map(record =>
+    [record.id, { ...rangeLocation(shown.get(record.fileId), record.rootRange), name: record.name }]));
   // Filter and exclude each look at every function name, so that neither
   // depends on the other when they read a pattern as written or as Markdown.
   const names = ordered.map(record => record.name);
@@ -138,38 +168,6 @@ export function makeReport(aggregate, filter, exclude, {sort, top, triage: withT
     return {path, lines: end_line - row + 1};
   }) : null;
   const presented = (sort === 'triage' ? sortedByTriage(matching, triaged.byId) : sortedBy(matching, sort)).slice(0, top);
-  // A diagnostic names its owning function, if any, but is located at the error
-  // itself. Without a range it falls back to the function, or to the whole file,
-  // which is located by its path alone and has no end_line.
-  const diagnostics = aggregate.diagnostics.map(diagnostic => {
-    const {code, message} = diagnostic;
-    if (diagnostic.fileId === null) return { path: null, row: 0, column: 0, end_line: null, location: null, name: null, code, message };
-    const outer = locations.get(diagnostic.owner);
-    const path = outer?.path ?? displayPath(diagnostic.fileId);
-    const name = outer?.name ?? null;
-    const {range} = diagnostic;
-    if (range) {
-      const row = range.startPosition.row + 1, column = range.startPosition.column + 1;
-      return { path, row, column, end_line: endLineOf(range), location: `${path}:${row}:${column}`, name, code, message };
-    }
-    if (outer) return { ...outer, code, message };
-    return { path, row: 0, column: 0, end_line: null, location: path, name, code, message };
-  }).sort(compareReportDiagnostics);
-  const publicDiagnostics = diagnostics.filter(d => d.location !== null)
-    .map(({ code, message, name, location, end_line }) => ({ code, message, name, location, end_line }));
-  const functions = presented.map(record => {
-    const {volume, ...counts} = record.halstead;
-    // The metrics of a function with an error are unknown, not zero.
-    const failed = Boolean(record.error);
-    const {name, location, end_line} = locations.get(record.id);
-    return {
-      name, location, end_line,
-      metrics: {cognitive_complexity: failed ? null : record.metrics.cognitive, halstead_volume: failed ? null : volume},
-      halstead_counts: failed ? null : counts,
-      error: failed ? {code: record.error.code, message: record.error.message} : null,
-      ...triaged && {triage: triaged.byId.get(record.id)},
-    };
-  });
   // A module is listed when one of its functions is presented; its numbers are those of the population.
   const shownPaths = new Set(presented.map(record => locations.get(record.id).path));
   return {
@@ -184,14 +182,14 @@ export function makeReport(aggregate, filter, exclude, {sort, top, triage: withT
         has_errors: aggregate.hasErrors,
       },
       ...triaged && {population: triaged.population},
-      files: [...aggregate.files].sort((a, b) => compare(shown.get(a.fileId), shown.get(b.fileId)) || compare(a.fileId, b.fileId)).map(file => ({
+      files: aggregate.files.toSorted(byPath).map(file => ({
         path: shown.get(file.fileId),
         analyzed: file.analyzed,
         function_discovery_complete: file.functionDiscoveryComplete,
       })),
       ...triaged && {modules: triaged.modules.filter(module => shownPaths.has(module.path))},
-      functions,
-      diagnostics: publicDiagnostics,
+      functions: presented.map(record => publicFunction(record, locations.get(record.id), triaged?.byId.get(record.id))),
+      diagnostics: publicDiagnostics(aggregate.diagnostics, locations),
     },
     presented,
   };
